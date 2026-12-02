@@ -1,0 +1,260 @@
+/**
+ * The cleaning decisions: what they are, and how they are kept on disk.
+ *
+ * Nothing in the export or the database is ever changed. Each thing the
+ * cleaner does is one line added to a log, cleaning/decisions-<who>.jsonl.
+ * The log is the record: reading it from the top and letting later lines
+ * win gives the present state. Two spreadsheets are rewritten from it
+ * after every change, for reading and for the analysis:
+ *
+ *   decisions-<who>.csv   one row per session, folder or account decided
+ *   groups-<who>.csv      conversations put together afterwards
+ *
+ * The lists below are the whole vocabulary. Changing a word here changes
+ * it on the page; an id already in a log should not be renamed.
+ */
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { csv } from "../analysis/write";
+
+/** A removed record is left out of every analysis. Kept short on purpose. */
+export const REMOVE_REASONS = [
+  { id: "test_account", label: "From a test or organizer account" },
+  { id: "unreadable", label: "Cannot be read (empty, or broken beyond use)" },
+  { id: "withdrawn", label: "The participant asked for it to be removed" },
+  { id: "other", label: "Another reason (say which in the note)" },
+] as const;
+
+/** A tag keeps the record and says something about it. An analysis can be run with or without a tag. */
+export const TAGS = [
+  { id: "trivial", label: "Trivial", help: "Almost nothing was asked: “hello”, “test”." },
+  { id: "off_topic", label: "Not biology", help: "Nothing to do with the life sciences." },
+  { id: "model_error", label: "Model error", help: "A reply failed, was cut short or came back empty." },
+  { id: "duplicate", label: "Duplicate", help: "The same conversation as another one. Say which in the note." },
+  { id: "misunderstood", label: "Misunderstood the task", help: "The participant was not doing what was asked." },
+  { id: "labels_doubt", label: "Labels look wrong", help: "The author’s own answers do not fit the conversation." },
+  { id: "expert", label: "Needs an expert", help: "A life scientist should look at this one." },
+  { id: "hazard", label: "Possible hazard", help: "May hold information that should not be released as it is." },
+  { id: "standout", label: "Worth a closer read", help: "Unusually good, or unusual." },
+] as const;
+
+export const GROUP_KINDS = [
+  { id: "folder", label: "One folder", help: "One task spread over several conversations." },
+  { id: "matched_set", label: "Versions of the same task", help: "The same topic, written to differ in one way." },
+] as const;
+
+export type ItemDecision = {
+  /** "" until decided; then keep or remove. */
+  status: "" | "keep" | "remove";
+  reason: string;
+  tags: string[];
+  note: string;
+  at: string;
+  by: string;
+  /** True if the reviewers' answers were on screen when this was decided. */
+  sawReviews: boolean;
+};
+
+export type PersonDecision = { test: "" | "yes" | "no"; note: string; at: string; by: string };
+
+export type Group = {
+  id: string;
+  kind: string;
+  authorId: string;
+  sessions: string[];
+  note: string;
+  at: string;
+  by: string;
+};
+
+export type State = {
+  /** Keyed "session:<id>" or "folder:<episode id>". */
+  items: Map<string, ItemDecision>;
+  people: Map<string, PersonDecision>;
+  groups: Map<string, Group>;
+};
+
+type Event =
+  | { event: "opened"; at: string; by: string; export: string; showReviews: boolean; drafts: boolean }
+  | { event: "item"; at: string; by: string; target: "session" | "folder"; id: string; set: Partial<ItemDecision>; sawReviews: boolean }
+  | { event: "person"; at: string; by: string; id: string; set: Partial<PersonDecision> }
+  | { event: "group"; at: string; by: string; id: string; kind: string; authorId: string; sessions: string[]; note: string }
+  | { event: "ungroup"; at: string; by: string; id: string };
+
+const emptyItem = (): ItemDecision => ({ status: "", reason: "", tags: [], note: "", at: "", by: "", sawReviews: false });
+const emptyPerson = (): PersonDecision => ({ test: "", note: "", at: "", by: "" });
+
+const reasonIds = new Set<string>(REMOVE_REASONS.map((r) => r.id));
+const tagIds = new Set<string>(TAGS.map((t) => t.id));
+const kindIds = new Set<string>(GROUP_KINDS.map((k) => k.id));
+
+function apply(state: State, e: Event) {
+  if (e.event === "item") {
+    const key = `${e.target}:${e.id}`;
+    const now = { ...(state.items.get(key) ?? emptyItem()), ...e.set, at: e.at, by: e.by };
+    now.sawReviews = now.sawReviews || e.sawReviews;
+    if (now.status !== "remove") now.reason = "";
+    state.items.set(key, now);
+  } else if (e.event === "person") {
+    state.people.set(e.id, { ...(state.people.get(e.id) ?? emptyPerson()), ...e.set, at: e.at, by: e.by });
+  } else if (e.event === "group") {
+    // A conversation is in one group of a kind at most: joining a new one leaves the old.
+    for (const [id, g] of state.groups) {
+      if (id === e.id || g.kind !== e.kind) continue;
+      g.sessions = g.sessions.filter((s) => !e.sessions.includes(s));
+      if (g.sessions.length < 2) state.groups.delete(id);
+    }
+    state.groups.set(e.id, { id: e.id, kind: e.kind, authorId: e.authorId, sessions: e.sessions, note: e.note, at: e.at, by: e.by });
+  } else if (e.event === "ungroup") {
+    state.groups.delete(e.id);
+  }
+}
+
+/** One cleaner's decisions, kept in a folder. */
+export class Decisions {
+  readonly state: State = { items: new Map(), people: new Map(), groups: new Map() };
+  readonly log: string;
+  private readonly folder: string;
+  private readonly who: string;
+
+  constructor(folder: string, who: string) {
+    this.folder = folder;
+    this.who = who;
+    mkdirSync(folder, { recursive: true });
+    this.log = join(folder, `decisions-${who}.jsonl`);
+    if (existsSync(this.log)) {
+      const lines = readFileSync(this.log, "utf8").split("\n");
+      lines.forEach((line, i) => {
+        if (!line.trim()) return;
+        try {
+          apply(this.state, JSON.parse(line) as Event);
+        } catch {
+          // A last line cut off by a crash is the only way this happens; say so and carry on.
+          console.warn(`  Line ${i + 1} of ${this.log} could not be read and was skipped.`);
+        }
+      });
+    }
+  }
+
+  private add(e: Event) {
+    appendFileSync(this.log, JSON.stringify(e) + "\n");
+    apply(this.state, e);
+  }
+
+  opened(exportFile: string, showReviews: boolean, drafts: boolean) {
+    this.add({ event: "opened", at: new Date().toISOString(), by: this.who, export: exportFile, showReviews, drafts });
+  }
+
+  /** Changes a session's or a folder's decision. Returns an error message, or "" when saved. */
+  item(target: string, id: string, set: Record<string, unknown>, sawReviews: boolean): string {
+    if (target !== "session" && target !== "folder") return "Unknown kind of record.";
+    const clean: Partial<ItemDecision> = {};
+    if ("status" in set) {
+      if (set.status !== "" && set.status !== "keep" && set.status !== "remove") return "Unknown decision.";
+      clean.status = set.status;
+    }
+    if ("reason" in set) {
+      if (typeof set.reason !== "string" || (set.reason && !reasonIds.has(set.reason))) return "Unknown reason.";
+      clean.reason = set.reason;
+    }
+    if ("tags" in set) {
+      if (!Array.isArray(set.tags) || set.tags.some((t) => !tagIds.has(String(t)))) return "Unknown tag.";
+      clean.tags = [...new Set(set.tags.map(String))].sort();
+    }
+    if ("note" in set) {
+      if (typeof set.note !== "string") return "The note is not text.";
+      clean.note = set.note.slice(0, 4000);
+    }
+    this.add({ event: "item", at: new Date().toISOString(), by: this.who, target, id, set: clean, sawReviews });
+    return "";
+  }
+
+  person(id: string, set: Record<string, unknown>): string {
+    const clean: Partial<PersonDecision> = {};
+    if ("test" in set) {
+      if (set.test !== "" && set.test !== "yes" && set.test !== "no") return "Unknown answer.";
+      clean.test = set.test;
+    }
+    if ("note" in set) {
+      if (typeof set.note !== "string") return "The note is not text.";
+      clean.note = set.note.slice(0, 4000);
+    }
+    this.add({ event: "person", at: new Date().toISOString(), by: this.who, id, set: clean });
+    return "";
+  }
+
+  group(kind: string, authorId: string, sessions: string[], note: string, id?: string): string {
+    if (!kindIds.has(kind)) return "Unknown kind of group.";
+    if (sessions.length < 2) return "A group needs at least two conversations.";
+    this.add({
+      event: "group",
+      at: new Date().toISOString(),
+      by: this.who,
+      id: id && this.state.groups.has(id) ? id : randomUUID(),
+      kind,
+      authorId,
+      sessions,
+      note: note.slice(0, 4000),
+    });
+    return "";
+  }
+
+  ungroup(id: string): string {
+    if (!this.state.groups.has(id)) return "That group is no longer there.";
+    this.add({ event: "ungroup", at: new Date().toISOString(), by: this.who, id });
+    return "";
+  }
+
+  /**
+   * Rewrites the two spreadsheets from the present state. `describe` turns
+   * an id into the columns that make a row readable without the export.
+   */
+  writeTables(describe: (target: string, id: string) => { pid: string; what: string; when: string }) {
+    const rows: (string | boolean)[][] = [];
+    for (const [id, p] of this.state.people) {
+      if (!p.test && !p.note) continue;
+      const d = describe("account", id);
+      rows.push(["account", id, d.pid, d.what, d.when, p.test === "yes" ? "remove" : p.test === "no" ? "keep" : "", p.test === "yes" ? "test_account" : "", "", p.note, false, p.by, p.at]);
+    }
+    for (const [key, item] of this.state.items) {
+      const cut = key.indexOf(":");
+      const target = key.slice(0, cut);
+      const id = key.slice(cut + 1);
+      if (!item.status && item.tags.length === 0 && !item.note) continue;
+      const d = describe(target, id);
+      rows.push([target, id, d.pid, d.what, d.when, item.status, item.reason, item.tags.join(" "), item.note, item.sawReviews, item.by, item.at]);
+    }
+    this.replace(
+      `decisions-${this.who}.csv`,
+      csv(
+        ["record", "id", "person", "what", "started (Boston)", "decision", "reason", "tags", "note", "reviews were shown", "decided by", "decided at"],
+        rows,
+      ),
+    );
+
+    const groups = [...this.state.groups.values()].map((g) => [
+      g.id,
+      g.kind,
+      describe("account", g.authorId).pid,
+      g.authorId,
+      g.sessions.length,
+      g.sessions.join(" "),
+      g.sessions.map((s) => describe("session", s).what).join(" | "),
+      g.note,
+      g.by,
+      g.at,
+    ]);
+    this.replace(
+      `groups-${this.who}.csv`,
+      csv(["group", "kind", "person", "account id", "conversations", "session ids, in order", "titles", "note", "made by", "made at"], groups),
+    );
+  }
+
+  /** Written whole to a second file and then swapped in, so a crash cannot leave half a table. */
+  private replace(name: string, text: string) {
+    const final = join(this.folder, name);
+    writeFileSync(`${final}.tmp`, text);
+    renameSync(`${final}.tmp`, final);
+  }
+}

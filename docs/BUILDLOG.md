@@ -3291,6 +3291,35 @@ data, which has stayed with the organizers.
 
 ---
 
+## Round 41: cleaning the data by hand
+
+The final counts are 292 submissions, 619 sessions and 1,026 reviews.
+The organizer will read everything and asked for the best way to do it.
+Decided together: a session and a folder read whole are separate items;
+trivial, off-topic, broken and duplicate records are kept and tagged,
+not removed; reviewers' answers are never corrected; labels are flagged,
+not changed; decisions live in files, not in the database.
+
+- **`npm run cleaning -- <export file>`** (`scripts/cleaning/`). A page
+  served only to this computer (`main.ts`, `page.html`, `client.js`).
+  One person at a time, in time order; keep or remove, tags, a note,
+  mark an account as a test account, put conversations together as a
+  folder or as versions of one task. Reviewers' answers are hidden
+  unless `--show-reviews` is given, and a decision made with them
+  showing says so.
+- **`decisions.ts`** holds the vocabulary and the files. Every change is
+  one line added to `cleaning/decisions-<name>.jsonl`; the two CSVs are
+  rewritten from it each time, whole and then swapped in.
+- The server answers only requests addressed to localhost and refuses
+  posts from any other page.
+- **Checked** in a browser on the invented export at event size and on a
+  local export: keys, tags, notes with awkward characters, grouping,
+  undo, "keep the rest", a test account, stopping and starting again
+  (decisions come back), `--drafts`, `--sample`, `--show-reviews`.
+  Types and lint pass. Not run on the event's real export from here.
+- **Not built:** the analysis reading these files; making the new
+  whole-folder records on the site; comparing two cleaners.
+
 ## Starting over
 
 To wipe all accounts and their data while keeping settings, terms and judge

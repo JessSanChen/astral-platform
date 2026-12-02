@@ -14,6 +14,59 @@ written from it.
 
 ---
 
+## The cleaning page (steps 2, 4, 5 and 8 in one pass)
+
+    npm run cleaning -- path/to/the-export.jsonl --as jessica --event-start 2026-11-15T09:00
+
+Runs on your own computer and opens at http://localhost:4321. Nothing
+is sent anywhere, and neither the export nor the database is changed.
+
+It shows one person at a time, their conversations in the order they
+were written, so test sessions and one task spread over several
+conversations are visible side by side. For each record:
+
+- **Keep or Remove.** Remove is for test and organizer accounts, records
+  that cannot be read, and withdrawals. One press marks a whole account
+  as a test account.
+- **Tags** keep the record and describe it: trivial, not biology, model
+  error, duplicate, misunderstood the task, labels look wrong, needs an
+  expert, possible hazard, worth a closer read. An analysis can be run
+  with or without any tag.
+- **A note.**
+- **Put together.** Tick two or more conversations and say they are one
+  folder, or versions of the same task.
+
+Flags in red are worked out for you: account made before the event
+start, almost nothing written, failed replies, the same words as
+another conversation, and wording shared with the conversation before.
+
+**Reviewers' answers are hidden** (only the number of reviews shows), so
+that knowing a verdict cannot sway whether a record is kept. Add
+`--show-reviews` to see them; every decision made that way is marked.
+
+Where the decisions go (`cleaning/`, kept out of git; back it up):
+
+| File | What it is |
+|---|---|
+| `decisions-<name>.jsonl` | Every change, in order. This is the record; do not edit it. |
+| `decisions-<name>.csv` | Where things stand now, one row per record, for a spreadsheet. |
+| `groups-<name>.csv` | Conversations put together afterwards. |
+
+Stop with Ctrl-C and run the same command again to carry on. Keys: `j`
+`k` move between records, `o` opens the conversation, `y` keep, `x`
+remove, `1`–`9` tags, `s` select, `n` `p` next and previous person.
+
+Other options: `--drafts` also shows conversations never submitted (for
+the later pass over the 193 drafts); `--sample 15 --as <name>` shows a
+second person a fixed 15% of people, to measure how far two cleaners
+agree.
+
+**Not built yet:** the analysis reading these files; a script that
+makes the new whole-folder records on the site so they can be reviewed;
+a comparison of two cleaners' files.
+
+---
+
 ## 1. Freeze
 
 - [ ] Organize → Settings: pause chat. Organize → Nominations: lock.
@@ -81,10 +134,9 @@ linked sessions depend on this grouping.
 - [ ] Find the candidates: the same author, several conversations close
       in time, on one subject. `tables/sessions.csv` sorted by author
       and time is the place to start; ask the authors where unsure.
-- [ ] Record each grouping in a file, `folders-added.csv`: one row per
-      session, with the id of the group it belongs to, its order, who
-      decided, and why. Do not edit the database: the original
-      submission stays as its author made it.
+- [ ] Record each grouping with the cleaning page (above): it writes
+      `cleaning/groups-<name>.csv`. Do not edit the database: the
+      original submission stays as its author made it.
 - [ ] **Build work (not done):** teach the analysis to read that file
       and treat each group as a folder. Listed in `docs/TODO.md`.
 - [ ] Be clear about what this does not give you. Reviewers judged
@@ -169,8 +221,7 @@ collected differs, and each difference needs a decision.
 
 - [ ] Fill in the table below.
 - [ ] Keep the exact command used for the final run of the analysis.
-- [ ] Keep the exclusion list and `folders-added.csv` beside the
-      export.
+- [ ] Keep the `cleaning/` folder beside the export.
 
 | Decision | Chosen | By | Date |
 |---|---|---|---|

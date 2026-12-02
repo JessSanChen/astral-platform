@@ -276,3 +276,7 @@ next-env.d.ts
 # What scripts/analysis writes: tables, a report, and files with
 # participants' names, email addresses and conversations.
 /analysis-out/
+
+# What scripts/cleaning writes: decisions about participants' work,
+# with notes that may name people or quote conversations.
+/cleaning/

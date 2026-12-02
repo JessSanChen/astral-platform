@@ -99,10 +99,16 @@ live list. Nothing in it is built yet unless it says so.
 - **Cleaning checklist: `docs/DATA-CLEANING.md`.** Ten steps, with
   the decisions each needs and where the data differs from the
   proposal.
-- **Not built: grouping conversations into folders afterwards.** Some
-  people forgot to use a folder. The checklist (step 5) has the
-  groupings recorded in a file, `folders-added.csv`; the analysis needs
-  teaching to read it and treat each group as a folder.
+- **Built (2 December): the cleaning page, `npm run cleaning`.** Keep
+  or remove, tags, notes and putting conversations together, saved to
+  `cleaning/`. See the top of `docs/DATA-CLEANING.md`.
+- **Not built, next:**
+  - the analysis reading the cleaning files (removals, tags, groups),
+    and reporting every number before and after cleaning;
+  - a script that makes the "all sessions together" record on the site
+    for each folder made afterwards, so it can be reviewed there (a
+    change to the live database: needs a go-ahead);
+  - comparing two cleaners' files for agreement.
 
 ### Before analysing the data
 
