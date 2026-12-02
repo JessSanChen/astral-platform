@@ -52,6 +52,7 @@
         const classes = [p.decided >= p.items ? "done" : "", p.test === "yes" || p.marked || p.early ? "flagged" : ""].join(" ");
         return `<li><button class="${classes}" data-person="${esc(p.id)}" aria-current="${page && page.person.id === p.id}">
           <span class="pid">${esc(p.pid)}</span><span class="name">${esc(p.name || "(no name)")}</span>
+          ${p.marked === "organizer" ? `<span class="mark">org</span>` : ""}${p.tier === "Strong" || p.tier === "Solid" ? `<span class="mark tier">${esc(p.tier)}</span>` : ""}
           <span class="count">${p.decided}/${p.items}</span></button></li>`;
       })
       .join("");
@@ -99,7 +100,8 @@
   }
 
   function reviewsBlock(reviews) {
-    return `${reviews.count} ${reviews.count === 1 ? "review" : "reviews"}`;
+    const count = `${reviews.count} ${reviews.count === 1 ? "review" : "reviews"}`;
+    return reviews.by.length ? `${count} (by ${reviews.by.map(esc).join(", ")})` : count;
   }
 
   function answers(reviews) {
@@ -172,13 +174,14 @@
     $("main").innerHTML = `
       <header class="person">
         <h2>${esc(p.pid)} · ${esc(p.name || "(no name)")}</h2>
-        <div class="muted">${esc(p.email)} · account made ${esc(p.made)} · ${esc(p.role)}${p.background ? " · " + esc(p.background) : ""}</div>
-        ${p.marked ? `<div class="warnline">⚑ ${esc(p.marked)}</div>` : ""}
+        <div class="muted">${esc(p.email)} · account made ${esc(p.made)} · ${esc(p.reviewing)}</div>
+        <dl class="labels profile">${p.profile.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+        ${p.marked ? `<div class="warnline">⚑ ${esc(p.marked)}${p.marked === "An organizer" ? ". If they also took part, answer “No, a participant” and their work is counted." : ""}</div>` : ""}
         ${p.early ? `<div class="warnline">⚑ Account made before the event started</div>` : ""}
         <div class="row">
           <span>Is this a test account?</span>
           <button class="btn remove" data-test="yes" aria-pressed="${d.test === "yes"}">Yes, remove all of it</button>
-          <button class="btn" data-test="no" aria-pressed="${d.test === "no"}">No, a participant</button>
+          <button class="btn" data-test="no" aria-pressed="${d.test === "no"}">No, a participant: count their work</button>
           ${left && !isTest() ? `<button class="btn plain" id="keeprest">Keep the ${left} not yet decided</button>` : ""}
         </div>
         <textarea id="personnote" rows="1" placeholder="Note about this person (optional)">${esc(d.note)}</textarea>

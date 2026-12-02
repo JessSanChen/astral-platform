@@ -36,6 +36,14 @@ conversations are visible side by side. For each record:
 - **Put together.** Tick two or more conversations and say they are one
   folder, or versions of the same task.
 
+Each person's page starts with what they said on the intake form (role,
+areas and self-rated familiarity, experience, the background score) and
+whether the account is an organizer's. An organizer who also took part
+is answered "No, a participant" and their work is counted. Each record
+says who reviewed it by background (Strong, Solid, Early/outside), not
+what they answered. The list of people marks organizers and Strong or
+Solid backgrounds.
+
 Flags in red are worked out for you: account made before the event
 start, almost nothing written, failed replies, the same words as
 another conversation, and wording shared with the conversation before.

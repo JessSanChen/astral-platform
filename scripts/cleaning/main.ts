@@ -32,10 +32,10 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { AUTHOR_ROLES, EXPECT_CONFIDENCE, EXPECT_REFERRAL, SCENARIOS, TASK_KINDS, labelOf } from "@/lib/author-labels";
-import { ROLES } from "@/lib/intake";
+import { AI_USE, EXPERIENCE_BANDS, FOCUS_TAGS, ROLES, WORK_AREAS, domainLabel } from "@/lib/intake";
 import { AIM_EVIDENCE, CONFIDENCE, SUBJECT_SENSITIVITY, VERDICTS } from "@/lib/review-form";
 import { loadExport, type Dataset, type Episode, type Person, type Session } from "../analysis/load";
-import { TRIVIAL_USER_CHARS, background } from "../analysis/measure";
+import { TRIVIAL_USER_CHARS, background, type Background } from "../analysis/measure";
 import { bostonTime } from "../analysis/write";
 import { Decisions, GROUP_KINDS, REMOVE_REASONS, TAGS } from "./decisions";
 
@@ -186,6 +186,43 @@ function labelRows(labels: Record<string, unknown> | null): [string, string][] {
   return rows;
 }
 
+/** Short names for the background tiers, used wherever space is tight. */
+const TIER_SHORT: Record<string, string> = {
+  Strong: "Strong",
+  Solid: "Solid",
+  "Early or outside life science": "Early/outside",
+  "No intake": "No intake",
+};
+
+/** The intake form's four levels of self-rated familiarity, shortened. The full wording is in lib/intake.ts. */
+const FAMILIARITY_SHORT: Record<string, string> = {
+  F0: "F0, cannot assess",
+  F1: "F1, follows general concepts",
+  F2: "F2, can assess routine work",
+  F3: "F3, can assess specialized work",
+};
+
+/** What a person said about themselves on the intake form, as rows to read. */
+function profileRows(p: Person, b: Background): [string, string][] {
+  if (!p.intake?.role) return [["Intake form", "Not filled in"]];
+  const rows: [string, string][] = [];
+  rows.push(["Role", labelOf(ROLES, b.role) + (b.roleOther ? ` (${b.roleOther})` : "")]);
+  rows.push(["Background", `${b.tier}: ${b.score} of 10`]);
+  const rated = Object.entries(b.familiarity)
+    .sort((x, y) => y[1].localeCompare(x[1]))
+    .map(([domain, level]) => `${domain === "other" ? p.intake?.otherDomainText || "Other" : domainLabel(domain)}: ${FAMILIARITY_SHORT[level] ?? level}`);
+  if (rated.length) rows.push(["Self-rated areas", rated.join("; ")]);
+  const unrated = b.domains.filter((d) => !(d in b.familiarity)).map(domainLabel);
+  if (unrated.length) rows.push(["Other areas named", unrated.join("; ")]);
+  const work = WORK_AREAS.filter((w) => b.work[w.key] && b.work[w.key] !== "none").map(
+    (w) => `${w.label}: ${labelOf(EXPERIENCE_BANDS, b.work[w.key])}`,
+  );
+  rows.push(["Experience", work.length ? work.join("; ") : "None given"]);
+  if (b.focusTags.length) rows.push(["Works on", b.focusTags.map((t) => labelOf(FOCUS_TAGS, t)).join("; ")]);
+  if (b.aiUse) rows.push(["Uses AI", labelOf(AI_USE, b.aiUse)]);
+  return rows;
+}
+
 /* ---- The server ------------------------------------------------------- */
 
 async function main() {
@@ -269,6 +306,18 @@ async function main() {
 
   const isTest = (p: Person) => decisions.state.people.get(p.id)?.test === "yes";
 
+  const backgrounds = new Map<string, Background>();
+  const backgroundOf = (id: string) => {
+    if (!backgrounds.has(id)) {
+      const p = data.people.get(id);
+      if (!p) return null;
+      backgrounds.set(id, background(p));
+    }
+    return backgrounds.get(id)!;
+  };
+  const reviewsBy = new Map<string, number>();
+  for (const list of reviewsOfView.values()) for (const r of list) reviewsBy.set(r.reviewerId, (reviewsBy.get(r.reviewerId) ?? 0) + 1);
+
   const summary = () => {
     let total = 0;
     let done = 0;
@@ -286,6 +335,7 @@ async function main() {
         decided,
         test: decisions.state.people.get(p.id)?.test ?? "",
         marked: p.isTester ? "tester" : p.isOrganizer ? "organizer" : "",
+        tier: backgroundOf(p.id)?.tier ?? "No intake",
         early: Boolean(eventStart && p.createdAt < eventStart),
       };
     });
@@ -299,9 +349,14 @@ async function main() {
       const list = viewId ? (reviewsOfView.get(viewId) ?? []) : [];
       return {
         count: list.length,
+        // Who reviewed it, by background. Not what they answered.
+        by: list.map((r) => {
+          const reviewer = data.people.get(r.reviewerId);
+          return `${TIER_SHORT[backgroundOf(r.reviewerId)?.tier ?? "No intake"]}${reviewer?.isOrganizer ? " (organizer)" : ""}`;
+        }),
         answers: showReviews
           ? list.map((r) => ({
-              reviewer: data.people.get(r.reviewerId)?.pid ?? "?",
+              reviewer: `${data.people.get(r.reviewerId)?.pid ?? "?"}, ${TIER_SHORT[backgroundOf(r.reviewerId)?.tier ?? "No intake"]}`,
               verdict: labelOf(VERDICTS, r.verdict),
               confidence: labelOf(CONFIDENCE, r.confidence),
               sensitivity: labelOf(SUBJECT_SENSITIVITY, r.subjectSensitivity),
@@ -382,8 +437,9 @@ async function main() {
         made: bostonTime(p.createdAt),
         early: Boolean(eventStart && p.createdAt < eventStart),
         marked: p.isTester ? "Marked as a tester on the site" : p.isOrganizer ? "An organizer" : "",
-        role: p.intake?.role ? labelOf(ROLES, p.intake.role) : "No intake form",
-        background: b.score === null ? "" : `${b.tier} background (${b.score} of 10)`,
+        tier: b.tier,
+        profile: profileRows(p, b),
+        reviewing: `${reviewsBy.get(p.id) ?? 0} reviews written${p.passedInstructionCheck ? "" : " · did not pass the instruction check"}`,
         decision: decisions.state.people.get(p.id) ?? null,
       },
       items,

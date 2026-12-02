@@ -25,6 +25,9 @@
   .people .pid { font-variant-numeric: tabular-nums; font-size:12px; opacity:.75; flex:none; }
   .people .name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .people .count { font-size:12px; opacity:.8; flex:none; font-variant-numeric: tabular-nums; }
+  .people .mark { font-size:10.5px; border:1px solid currentColor; border-radius:999px; padding:0 6px; opacity:.7; flex:none; }
+  .people .mark.tier { opacity:1; color:var(--accent); } .people button[aria-current="true"] .mark.tier { color:#fff; }
+  dl.profile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
   .people .done .count::after { content:" ✓"; }
   .people .flagged .name::after { content:" •"; color: var(--warn); }
   .people button[aria-current="true"].flagged .name::after { color:#fff; }
