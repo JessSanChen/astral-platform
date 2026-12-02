@@ -379,6 +379,9 @@ can be compared.
   The colours are the first few lines of `app/globals.css`.
 - **Dropdowns** are our own and match the rest.
 - **Unsubmitted conversations** are in the export, marked as drafts.
+  **Not to forget (2 December):** the 193 drafts have not been read.
+  Some may be worth keeping. Go through them after the submitted work
+  is cleaned, and check the terms cover work that was never submitted.
 - **Copy and paste** is recorded and exported.
 - **"Other" asks what was meant**, on the intake form and the labels.
 - **Evidence turns** are chosen by clicking them in a select mode.

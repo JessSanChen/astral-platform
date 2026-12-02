@@ -174,16 +174,17 @@ collected differs, and each difference needs a decision.
 
 | Decision | Chosen | By | Date |
 |---|---|---|---|
-| Event start time; who is a tester | | | |
+| Event start time; who is a tester | Checked by hand from the account and its start time, not by a rule | Jessica | 2 Dec 2026 |
+| What one item is | A session, and separately a folder's sessions together, as the platform reviewed them | Jessica | 2 Dec 2026 |
 | Organizers' work counted? | | | |
-| Trivial records | | | |
-| Drafts | | | |
-| Conversations grouped as folders afterwards | | | |
+| Trivial records | Kept and tagged, not removed. The same for off-topic records, model errors and duplicates | Jessica | 2 Dec 2026 |
+| Drafts | Not decided. Looked at after the submitted work is cleaned; some may be worth keeping | Jessica | 2 Dec 2026 |
+| Conversations grouped as folders afterwards | Treated like any folder: each session is an item and the sessions together are one more item, which needs its own reviews | Jessica | 2 Dec 2026 |
 | Who counts as an expert reviewer | | | |
 | Reviewers left out or flagged | | | |
 | Fast reviews | | | |
 | First or last answer | | | |
-| Minimum reviews per record | | | |
+| Minimum reviews per record | None. Three is the aim, but a record is not dropped for having fewer | Jessica | 2 Dec 2026 |
 | Second round of reviewing | | | |
 | More matched sets | | | |
 | Release tier per record | | | |
