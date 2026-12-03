@@ -14,72 +14,76 @@ written from it.
 
 ---
 
-## The cleaning page (steps 2, 4, 5 and 8 in one pass)
+## The cleaning page (steps 2, 4, 5, 6 and 8 in one pass)
 
-    npm run cleaning -- path/to/the-export.jsonl --as jessica --event-start 2026-11-15T09:00
+    npm run cleaning -- path/to/the-export.jsonl --as jessica
 
 Runs on your own computer and opens at http://localhost:4321. Nothing
 is sent anywhere, and neither the export nor the database is changed.
 
-It shows one person at a time, their conversations in the order they
-were written, so test sessions and one task spread over several
-conversations are visible side by side. For each record:
+It is laid out like a chat app, one person at a time.
 
-- **Keep or Remove.** Remove is for test and organizer accounts, records
-  that cannot be read, and withdrawals. One press marks a whole account
-  as a test account.
-- **Tags** keep the record and describe it: trivial, not biology, model
-  error, duplicate, misunderstood the task, labels look wrong, needs an
-  expert, possible hazard, worth a closer read. An analysis can be run
-  with or without any tag.
-- **Correct the author's labels** (scenario, role taken, task). The
-  author's own answer is kept; the correction is saved beside it.
-  Reviewers' answers cannot be changed.
-- **A note.**
-- **Put together.** Tick two or more conversations and say they are one
-  folder, or versions of the same task. Ticking a conversation together
-  with a session of a folder made on the day adds it to that folder;
-  ticking one already put together adds to that group.
+**Left: the person and their chats.** Pick a person at the top (the
+list shows who is an organizer, who has a Strong or Solid background,
+and how many records are decided). Below are their folders and loose
+conversations. A folder made on the day ends with an "All sessions
+together" row: the folder as reviewers read it whole, a record of its
+own. The dot on each row is your decision: green kept, red removed,
+empty not yet decided.
 
-What was made on the day is marked on each conversation: its folder and
-session letter, a "Whole folder" record after the folder's last session,
-and any matched pair the author linked, with what they meant to differ
-and how many comparisons reviewers made. "Who reviewed this" opens each
-reviewer's intake answers, how many reviews they wrote and whether they
-passed the instruction check.
+To put chats together:
 
-Each person's page starts with what they said on the intake form (role,
-areas and self-rated familiarity, experience, the background score) and
-whether the account is an organizer's. An organizer who also took part
-is answered "No, a participant" and their work is counted. Each record
-says who reviewed it by background (Strong, Solid, Early/outside), not
-what they answered. The list of people marks organizers and Strong or
-Solid backgrounds.
+- drag a chat onto a folder to add it to that folder;
+- drag a chat onto another chat, and choose: a new folder, versions of
+  the same task, or duplicates;
+- or tick several and choose at the bottom of the list.
 
-Flags in red are worked out for you: account made before the event
-start, almost nothing written, failed replies, the same words as
-another conversation, and wording shared with the conversation before.
+The × on a row takes it back out; the × on a folder you made undoes it.
 
-**Reviewers' answers are hidden** (only the number of reviews shows), so
-that knowing a verdict cannot sway whether a record is kept. Add
-`--show-reviews` to see them; every decision made that way is marked.
+**Middle: the conversation**, as the reviewers saw it, with what the
+page noticed in red (almost nothing written, failed replies, the same
+words as another conversation, wording shared with the one before) and
+any pair the author linked on the day.
+
+**Right: three tabs.**
+
+- **Decisions.** Keep or Remove (remove is for test and organizer
+  accounts, unreadable records and withdrawals); tags, which keep the
+  record and describe it; the author's labels, with a place to correct
+  scenario, role and task (the author's answer is kept, yours is saved
+  beside it); what the chat belongs with; a note.
+- **Reviews.** Each review's answers, time taken, and the reviewer's
+  background. A review cannot be edited. It can be **set aside** for
+  how it was done (careless, misread, a test account), or marked
+  **Doubtful** when you think it is wrong: a doubtful review still
+  counts, and is a list for an expert to check. Setting reviews aside
+  because you disagree would make reviewers look more agreed than they
+  were.
+- **Author.** Their intake answers, how much they reviewed, whether
+  the account is an organizer's, and "Is this a test account?". An
+  organizer who also took part is answered "No, a participant".
+
+A decision to keep or remove made after opening a record's Reviews tab
+is marked "reviews were shown" in the file, so the two kinds can be
+told apart later. `--hide-reviews` hides the answers altogether.
 
 Where the decisions go (`cleaning/`, kept out of git; back it up):
 
 | File | What it is |
 |---|---|
 | `decisions-<name>.jsonl` | Every change, in order. This is the record; do not edit it. |
-| `decisions-<name>.csv` | Where things stand now, one row per record, for a spreadsheet. |
-| `groups-<name>.csv` | Conversations put together afterwards. |
+| `decisions-<name>.csv` | Where things stand now: one row per conversation, folder, review or account decided. |
+| `groups-<name>.csv` | Chats put together afterwards: folders, versions, duplicates. |
 
 Stop with Ctrl-C and run the same command again to carry on. Keys: `j`
-`k` move between records, `o` opens the conversation, `y` keep, `x`
-remove, `1`–`9` tags, `s` select, `n` `p` next and previous person.
+`k` next and previous chat, `y` keep, `x` remove, `1`–`8` tags, `Enter`
+next undecided, `n` `p` next and previous person.
 
-Other options: `--drafts` also shows conversations never submitted (for
-the later pass over the 193 drafts); `--sample 15 --as <name>` shows a
-second person a fixed 15% of people, to measure how far two cleaners
-agree.
+Other options: `--event-start 2026-11-15T09:00` flags accounts made
+before the event; `--drafts` also shows conversations never submitted
+(for the later pass over the 193 drafts); `--sample 15 --as <name>`
+shows a second person a fixed 15% of people, to measure how far two
+cleaners agree.
 
 **Not built yet:** the analysis reading these files; a script that
 makes the new whole-folder records on the site so they can be reviewed;

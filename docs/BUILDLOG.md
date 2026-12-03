@@ -3320,6 +3320,31 @@ not changed; decisions live in files, not in the database.
 - **Not built:** the analysis reading these files; making the new
   whole-folder records on the site; comparing two cleaners.
 
+## Round 42: the cleaning page, laid out like a chat app
+
+The first layout (a long page of cards) was confusing, and putting
+chats together by ticking boxes was the worst of it. Rebuilt as three
+panes: a person's chats on the left as folders and loose conversations,
+the open conversation in the middle, and tabs on the right for
+Decisions, Reviews and Author.
+
+- Chats are dragged onto a folder, or onto another chat (a small menu
+  asks: new folder, versions of one task, duplicates). Ticking several
+  still works. A chat can be taken back out.
+- **Duplicates** are now a way of putting chats together, not a tag.
+- **The author's labels can be corrected** (scenario, role, task); the
+  original is kept.
+- **Reviews can be judged**: set aside with a reason, or marked
+  doubtful or exemplary, with a note. They cannot be edited.
+- Reviewers' answers are now shown, on their own tab. Whether that tab
+  had been opened for a record before it was kept or removed is saved
+  with the decision. `--hide-reviews` replaces `--show-reviews`.
+- Each reviewer's and author's intake answers are shown; matched pairs
+  linked on the day are marked.
+- Checked in a browser on the invented export: keys, dragging onto a
+  chat and onto both kinds of folder, taking out, ticking, label
+  corrections, review decisions, the whole-folder record, reloading.
+
 ## Starting over
 
 To wipe all accounts and their data while keeping settings, terms and judge

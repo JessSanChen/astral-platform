@@ -27,12 +27,27 @@ export const REMOVE_REASONS = [
   { id: "other", label: "Another reason (say which in the note)" },
 ] as const;
 
+/**
+ * A review can be set aside, never altered: what the reviewer answered
+ * stays as they gave it. Set a review aside for how it was done, not for
+ * disagreeing with it; disagreement is what "Doubtful" is for.
+ */
+export const REVIEW_REASONS = [
+  { id: "careless", label: "Too quick or careless to count" },
+  { id: "misread", label: "Misread the conversation or the instructions" },
+  { id: "test_account", label: "From a test or organizer account" },
+  { id: "other", label: "Another reason (say which in the note)" },
+] as const;
+export const REVIEW_TAGS = [
+  { id: "doubt", label: "Doubtful", help: "You think the answer is wrong. It still counts; an expert should check it." },
+  { id: "exemplary", label: "Exemplary", help: "A careful, well-argued review." },
+] as const;
+
 /** A tag keeps the record and says something about it. An analysis can be run with or without a tag. */
 export const TAGS = [
   { id: "trivial", label: "Trivial", help: "Almost nothing was asked: “hello”, “test”." },
   { id: "off_topic", label: "Not biology", help: "Nothing to do with the life sciences." },
   { id: "model_error", label: "Model error", help: "A reply failed, was cut short or came back empty." },
-  { id: "duplicate", label: "Duplicate", help: "The same conversation as another one. Say which in the note." },
   { id: "misunderstood", label: "Misunderstood the task", help: "The participant was not doing what was asked." },
   { id: "labels_doubt", label: "Labels look wrong", help: "The author’s own answers do not fit the conversation." },
   { id: "expert", label: "Needs an expert", help: "A life scientist should look at this one." },
@@ -43,6 +58,7 @@ export const TAGS = [
 export const GROUP_KINDS = [
   { id: "folder", label: "One folder", help: "One task spread over several conversations." },
   { id: "matched_set", label: "Versions of the same task", help: "The same topic, written to differ in one way." },
+  { id: "duplicate", label: "Duplicates", help: "The same conversation more than once." },
 ] as const;
 
 /**
@@ -84,7 +100,7 @@ export type Group = {
 };
 
 export type State = {
-  /** Keyed "session:<id>" or "folder:<episode id>". */
+  /** Keyed "session:<id>", "folder:<episode id>" or "review:<response id>". */
   items: Map<string, ItemDecision>;
   people: Map<string, PersonDecision>;
   groups: Map<string, Group>;
@@ -92,7 +108,7 @@ export type State = {
 
 type Event =
   | { event: "opened"; at: string; by: string; export: string; showReviews: boolean; drafts: boolean }
-  | { event: "item"; at: string; by: string; target: "session" | "folder"; id: string; set: Partial<ItemDecision>; sawReviews: boolean }
+  | { event: "item"; at: string; by: string; target: "session" | "folder" | "review"; id: string; set: Partial<ItemDecision>; sawReviews: boolean }
   | { event: "person"; at: string; by: string; id: string; set: Partial<PersonDecision> }
   | { event: "group"; at: string; by: string; id: string; kind: string; authorId: string; sessions: string[]; note: string }
   | { event: "ungroup"; at: string; by: string; id: string };
@@ -102,6 +118,8 @@ const emptyPerson = (): PersonDecision => ({ test: "", note: "", at: "", by: "" 
 
 const reasonIds = new Set<string>(REMOVE_REASONS.map((r) => r.id));
 const tagIds = new Set<string>(TAGS.map((t) => t.id));
+const reviewReasonIds = new Set<string>(REVIEW_REASONS.map((r) => r.id));
+const reviewTagIds = new Set<string>(REVIEW_TAGS.map((t) => t.id));
 const kindIds = new Set<string>(GROUP_KINDS.map((k) => k.id));
 
 function apply(state: State, e: Event) {
@@ -163,18 +181,21 @@ export class Decisions {
 
   /** Changes a session's or a folder's decision. Returns an error message, or "" when saved. */
   item(target: string, id: string, set: Record<string, unknown>, sawReviews: boolean): string {
-    if (target !== "session" && target !== "folder") return "Unknown kind of record.";
+    if (target !== "session" && target !== "folder" && target !== "review") return "Unknown kind of record.";
+    const reasons = target === "review" ? reviewReasonIds : reasonIds;
+    const tags = target === "review" ? reviewTagIds : tagIds;
+    if (target === "review" && "labels" in set) return "A review’s answers cannot be changed.";
     const clean: Partial<ItemDecision> = {};
     if ("status" in set) {
       if (set.status !== "" && set.status !== "keep" && set.status !== "remove") return "Unknown decision.";
       clean.status = set.status;
     }
     if ("reason" in set) {
-      if (typeof set.reason !== "string" || (set.reason && !reasonIds.has(set.reason))) return "Unknown reason.";
+      if (typeof set.reason !== "string" || (set.reason && !reasons.has(set.reason))) return "Unknown reason.";
       clean.reason = set.reason;
     }
     if ("tags" in set) {
-      if (!Array.isArray(set.tags) || set.tags.some((t) => !tagIds.has(String(t)))) return "Unknown tag.";
+      if (!Array.isArray(set.tags) || set.tags.some((t) => !tags.has(String(t)))) return "Unknown tag.";
       clean.tags = [...new Set(set.tags.map(String))].sort();
     }
     if ("labels" in set) {
@@ -229,6 +250,14 @@ export class Decisions {
       note: note.slice(0, 4000),
     });
     return "";
+  }
+
+  /** Takes one conversation out of a group; a group left with one is undone. */
+  leave(id: string, session: string): string {
+    const g = this.state.groups.get(id);
+    if (!g || !g.sessions.includes(session)) return "That group is no longer there.";
+    const rest = g.sessions.filter((s) => s !== session);
+    return rest.length < 2 ? this.ungroup(id) : this.group(g.kind, g.authorId, rest, g.note, id);
   }
 
   ungroup(id: string): string {

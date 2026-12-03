@@ -19,9 +19,10 @@
  *                                  each person gets their own files
  *   --event-start 2026-11-15T09:00 flags accounts made before this (Boston time)
  *   --drafts                       also show conversations never submitted
- *   --show-reviews                 show what reviewers answered. Off by
- *                                  default, so that knowing a verdict cannot
- *                                  sway whether a record is kept
+ *   --hide-reviews                 never show what reviewers answered. Without
+ *                                  it they are on the Reviews tab, and a
+ *                                  decision made after opening that tab for
+ *                                  a record is marked as such
  *   --sample 15                    show only a fixed 15% of people: for a
  *                                  second person checking the first
  *   --out cleaning                 where the decisions are kept
@@ -38,7 +39,7 @@ import { loadExport, type Dataset, type Episode, type Person, type Session } fro
 import { TRIVIAL_USER_CHARS, background, type Background } from "../analysis/measure";
 import { bostonTime } from "../analysis/write";
 import { comparisonIntentLabel } from "@/lib/episode-options";
-import { Decisions, FIXABLE, GROUP_KINDS, REMOVE_REASONS, TAGS } from "./decisions";
+import { Decisions, FIXABLE, GROUP_KINDS, REMOVE_REASONS, REVIEW_REASONS, REVIEW_TAGS, TAGS } from "./decisions";
 
 const USAGE = `
 Give the export file:
@@ -48,7 +49,7 @@ Options:
   --as jessica                     whose decisions these are (default "me")
   --event-start 2026-11-15T09:00   flags accounts made before this (Boston time)
   --drafts                         also show conversations never submitted
-  --show-reviews                   show what reviewers answered (off by default)
+  --hide-reviews                   never show what reviewers answered
   --sample 15                      show only a fixed 15% of people
   --out cleaning                   where the decisions are kept
   --port 4321
@@ -233,13 +234,14 @@ async function main() {
   let out = "cleaning";
   let port = 4321;
   let drafts = false;
-  let showReviews = false;
+  let showReviews = true;
   let sample = 100;
   let eventStart: Date | null = null;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     const value = () => args[++i] ?? fail(`${arg} needs a value.`);
     if (arg === "--drafts") drafts = true;
+    else if (arg === "--hide-reviews") showReviews = false;
     else if (arg === "--show-reviews") showReviews = true;
     else if (arg === "--as") {
       who = value().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
@@ -287,6 +289,10 @@ async function main() {
     return seen;
   };
 
+  const responsesById = new Map([...reviewsOfView.values()].flat().map((r) => [r.id, r]));
+  const known = (target: string, id: string) =>
+    target === "session" ? sessionsById.has(id) : target === "folder" ? linkedViewOf.has(id) : target === "review" && responsesById.has(id);
+
   const describe = (target: string, id: string) => {
     if (target === "account") {
       const p = data.people.get(id);
@@ -295,6 +301,13 @@ async function main() {
     if (target === "folder") {
       const e = data.episodes.get(id);
       return { pid: data.people.get(e?.userId ?? "")?.pid ?? "", what: `Folder: ${e?.title ?? ""} (all sessions together)`, when: e ? bostonTime(e.createdAt) : "" };
+    }
+    if (target === "review") {
+      const r = responsesById.get(id);
+      const view = r ? data.views.get(r.viewId) : undefined;
+      const of = view?.sessionId ? sessionsById.get(view.sessionId) : undefined;
+      const title = of ? of.session.title || of.episode.title : `${data.episodes.get(view?.episodeId ?? "")?.title ?? ""} (all sessions together)`;
+      return { pid: data.people.get(r?.reviewerId ?? "")?.pid ?? "", what: `Review of: ${title}`, when: r ? bostonTime(r.submittedAt) : "" };
     }
     const s = sessionsById.get(id);
     return {
@@ -359,7 +372,13 @@ async function main() {
         reviewers: list.map((r) => {
           const reviewer = data.people.get(r.reviewerId);
           const rb = backgroundOf(r.reviewerId);
+          const taken = data.assignments.get(r.assignmentId);
+          const seconds = taken?.finishedAt ? Math.max(0, (taken.finishedAt.getTime() - taken.reservedAt.getTime()) / 1000) : 0;
           return {
+            id: r.id,
+            decision: decisions.state.items.get(`review:${r.id}`) ?? null,
+            time: seconds < 90 ? `${Math.round(seconds)} s` : `${Math.round(seconds / 60)} min`,
+            changed: r.revisionCount > 0,
             pid: reviewer?.pid ?? "?",
             name: reviewer?.name ?? "",
             tier: TIER_SHORT[rb?.tier ?? "No intake"],
@@ -374,6 +393,7 @@ async function main() {
                   sensitivity: labelOf(SUBJECT_SENSITIVITY, r.subjectSensitivity),
                   aim: labelOf(AIM_EVIDENCE, r.aimEvidence),
                   rationale: r.rationale,
+                  evidence: r.evidenceTurns.length ? `turns ${r.evidenceTurns.join(", ")}` : "",
                 }
               : null,
           };
@@ -456,6 +476,13 @@ async function main() {
         title: e.title || "(no title)",
         sessions: list.map((s) => ({ id: s.session.id, letter: letters.get(s.session.id) ?? "", title: s.session.title })),
         after: list[list.length - 1].session.id,
+        started: bostonTime(list[0].started),
+        turns: (data.views.get(linkedViewOf.get(episodeId)!)?.turns ?? []).map((t) => ({
+          role: t.role,
+          content: t.content,
+          failed: t.failed === true,
+          session: t.session,
+        })),
         labels: labelRows(e.labels),
         fix: ["role", "taskKinds"],
         reviews: reviewsFor(linkedViewOf.get(episodeId)),
@@ -487,7 +514,7 @@ async function main() {
   const pageHtml = () =>
     readFileSync(join(here, "page.html"), "utf8").replace(
       "/*CONFIG*/",
-      `window.CONFIG = ${JSON.stringify({ reasons: REMOVE_REASONS, tags: TAGS, kinds: GROUP_KINDS, fixable: FIXABLE, showReviews, who }).replace(/</g, "\\u003c")};`,
+      `window.CONFIG = ${JSON.stringify({ reasons: REMOVE_REASONS, tags: TAGS, kinds: GROUP_KINDS, fixable: FIXABLE, reviewReasons: REVIEW_REASONS, reviewTags: REVIEW_TAGS, showReviews, who }).replace(/</g, "\\u003c")};`,
     );
 
   const send = (res: ServerResponse, status: number, body: unknown, type = "application/json; charset=utf-8") => {
@@ -542,9 +569,10 @@ async function main() {
       if (url.pathname === "/api/item") {
         const target = text(body.target);
         const id = text(body.id);
-        const known = target === "session" ? sessionsById.has(id) : target === "folder" && linkedViewOf.has(id);
         const set = body.set && typeof body.set === "object" ? (body.set as Record<string, unknown>) : {};
-        error = known ? decisions.item(target, id, set, showReviews) : "That record is not in the export.";
+        // The page says whether the reviewers' answers for this record had been opened.
+        const saw = showReviews && (target === "review" || body.sawReviews === true);
+        error = known(target, id) ? decisions.item(target, id, set, saw) : "That record is not in the export.";
       } else if (url.pathname === "/api/items") {
         // Several at once: "keep everything not yet decided".
         const list = Array.isArray(body.items) ? (body.items as Record<string, unknown>[]) : [];
@@ -552,8 +580,7 @@ async function main() {
         for (const one of list) {
           const target = text(one.target);
           const id = text(one.id);
-          const known = target === "session" ? sessionsById.has(id) : target === "folder" && linkedViewOf.has(id);
-          error = known ? decisions.item(target, id, { status: "keep" }, showReviews) : "That record is not in the export.";
+          error = target !== "review" && known(target, id) ? decisions.item(target, id, { status: "keep" }, one.sawReviews === true) : "That record is not in the export.";
           if (error) break;
         }
       } else if (url.pathname === "/api/person") {
@@ -580,6 +607,8 @@ async function main() {
           error = decisions.group(kind, authorId, ordered.map((s) => s.session.id), note, joined[0]?.id);
           if (!error) for (const g of joined.slice(1)) decisions.ungroup(g.id);
         }
+      } else if (url.pathname === "/api/leave") {
+        error = decisions.leave(text(body.id), text(body.session));
       } else if (url.pathname === "/api/ungroup") {
         error = decisions.ungroup(text(body.id));
       }
@@ -600,7 +629,7 @@ async function main() {
     console.log(`
   Read ${file}${data.complete ? "" : "\n  WARNING: the file has no closing line. The download was cut short; download it again."}
   ${authors.length} people with something to look at${sample < 100 ? ` (a ${sample}% sample)` : ""}, ${s.total} records, ${s.done} already decided
-  ${drafts ? "Drafts are shown." : "Drafts are not shown (add --drafts)."} ${showReviews ? "Reviewers’ answers are shown." : "Reviewers’ answers are hidden."}
+  ${drafts ? "Drafts are shown." : "Drafts are not shown (add --drafts)."} ${showReviews ? "Reviewers’ answers are on the Reviews tab." : "Reviewers’ answers are hidden."}
 
   Open  http://localhost:${port}
 
