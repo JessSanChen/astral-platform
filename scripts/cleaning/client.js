@@ -119,7 +119,7 @@
       .join("");
   }
 
-  function chatRow(item, extra) {
+  function chatRow(item, extra = {}) {
     const d = decisionOf(item);
     const chips = [];
     if (item.type === "session") {
@@ -127,7 +127,7 @@
       for (const g of groupsOf(item.id).filter((g) => g.kind !== "folder")) {
         chips.push(`<span class="chip" title="${esc(kindName(g.kind))}">${SHORT[g.kind] || g.kind} ${numberOf(g)}</span>`);
       }
-      if (item.flags.length) chips.push(`<span class="chip warn" title="${esc(item.flags.join("\n"))}">⚑</span>`);
+      if (item.flags.length) chips.push(`<span class="chip warn" title="${esc(item.flags.join("\n"))}">⚑ ${item.flags.length}</span>`);
     }
     const isCurrent = current && current.type === item.type && current.id === item.id;
     const title = item.type === "folder" ? "All sessions together" : (item.folder && item.folder.letter ? item.folder.letter + " · " : "") + item.title;
@@ -138,13 +138,13 @@
     return `<div class="chat ${isCurrent ? "current" : ""}" data-type="${item.type}" data-id="${esc(item.id)}" ${item.type === "session" ? 'draggable="true"' : ""}>
       ${item.type === "session" ? `<input type="checkbox" data-tick ${ticked.has(item.id) ? "checked" : ""} title="Tick several to group them">` : `<span class="nobox"></span>`}
       <span class="dot ${isTest() ? "remove" : d.status}" title="${isTest() ? "Test account" : d.status === "keep" ? "Kept" : d.status === "remove" ? "Removed" : "Not decided"}"></span>
-      <span class="t"><b>${esc(title)}</b><span>${esc(sub)}</span></span>${chips.join("")}${extra || ""}</div>`;
+      <span class="t"><b title="${esc(title)}">${esc(title)}</b><span>${esc(sub)}</span>${chips.length || extra.marks ? `<span class="marks">${chips.join("")}${extra.marks || ""}</span>` : ""}</span>${extra.button || ""}</div>`;
   }
 
   function drawLeft() {
     const { day, made, loose } = layout();
     const byId = (id) => page.items.find((i) => i.id === id);
-    const takeOut = (groupId, id) => `<button class="x" data-leave="${esc(groupId)}" data-session="${esc(id)}" title="Take out of this folder">×</button>`;
+    const takeOut = (groupId, id) => ({ button: `<button class="x" data-leave="${esc(groupId)}" data-session="${esc(id)}" title="Take out of this folder">×</button>` });
     const out = [];
     if (day.length || made.length) out.push(`<div class="sect">Folders</div>`);
     for (const d of day) {
@@ -154,7 +154,7 @@
             ? `<span class="chip">undone by you</span><button class="btn small" data-detach="folder" data-id="${esc(d.folder.id)}" data-to="false">Put back</button>`
             : `<button class="x" data-detach="folder" data-id="${esc(d.folder.id)}" data-to="true" title="Not one task: undo this folder">×</button>`
         }</div>
-        ${d.own.map((id) => chatRow(byId(id), `<button class="x" data-detach="session" data-id="${esc(id)}" data-to="true" title="Take out of this folder">×</button>`)).join("")}${d.added.map((id) => chatRow(byId(id), `<span class="chip">added</span>${takeOut(d.group.id, id)}`)).join("")}${chatRow(d.folder)}</div>`);
+        ${d.own.map((id) => chatRow(byId(id), { button: `<button class="x" data-detach="session" data-id="${esc(id)}" data-to="true" title="Take out of this folder">×</button>` })).join("")}${d.added.map((id) => chatRow(byId(id), { marks: `<span class="chip">added by you</span>`, ...takeOut(d.group.id, id) })).join("")}${chatRow(d.folder)}</div>`);
     }
     for (const g of made) {
       out.push(`<div class="folder added" data-drop="${esc(g.sessions[0])}">
@@ -162,7 +162,7 @@
         ${g.sessions.map((id) => chatRow(byId(id), takeOut(g.id, id))).join("")}</div>`);
     }
     out.push(`<div class="sect">Conversations</div>`);
-    const was = (i) => (i.folder && page.folders.some((f) => f.id === i.folder.id) ? `<span class="chip" title="Taken out of the folder “${esc(i.folder.title)}” by you">was in folder</span>` : "");
+    const was = (i) => (i.folder && page.folders.some((f) => f.id === i.folder.id) ? { marks: `<span class="chip" title="Taken out of this folder by you">was in ${esc(i.folder.title)}</span>` } : {});
     out.push(loose.length ? loose.map((i) => chatRow(i, was(i))).join("") : `<p class="empty">None outside a folder.</p>`);
     out.push(`<p class="empty">Drag a chat onto a folder to add it, or onto another chat to group the two.</p>`);
     $("chats").innerHTML = out.join("");
@@ -291,7 +291,11 @@
         ${d.status === "remove" ? `<label class="field">Why</label><select data-reason>${options(CONFIG.reasons, d.reason)}</select>` : ""}
         <p class="muted small">Remove only test accounts, unreadable records and withdrawals. Anything else is kept and tagged.${CONFIG.showReviews && !saw.has(keyOf(item)) && !d.status ? " Decide before opening the Reviews tab, so a verdict cannot sway you." : ""}</p>`,
       ) +
-      sec("Tags", `<div class="chips">${CONFIG.tags.map((t) => `<button class="tagbtn" data-tag="${t.id}" title="${esc(t.help)}" aria-pressed="${d.tags.includes(t.id)}">${esc(t.label)}</button>`).join("")}</div>`) +
+      sec(
+        "Tags",
+        `<div class="chips">${CONFIG.tags.map((t) => `<button class="tagbtn" data-tag="${t.id}" title="${esc(t.help)}" aria-pressed="${d.tags.includes(t.id)}">${esc(t.label)}</button>`).join("")}</div>
+        <details><summary>What the tags mean</summary><p class="muted small">A tag never removes a record. It is a column in the data, so later the analysis can be run with or without those records, or a list can be made of them.</p>${labelList(CONFIG.tags.map((t) => [t.label, t.help]))}</details>`,
+      ) +
       sec(
         item.type === "folder" ? "Author’s labels for the folder" : "Author’s labels",
         labelList(item.labels) +
@@ -329,14 +333,18 @@
           return `<section class="sec review ${d.status}" data-review="${esc(r.id)}">
           <h3>Review ${i + 1} of ${list.length}${a ? ": " + esc(a.verdict) : ""}</h3>
           ${a ? labelList(rows) + (a.rationale ? `<div class="quote text">${esc(a.rationale)}</div>` : "") : ""}
-          <div class="small"><b>${esc(r.pid)} · ${esc(r.name || "(no name)")}</b> · ${esc(r.tier)} background${r.organizer ? " · organizer" : ""} · wrote ${plural(r.wrote, "review")}${r.passed ? "" : " · did not pass the instruction check"}</div>
-          <details><summary>This reviewer’s background</summary>${labelList(r.profile)}</details>
+          <div class="who-box"><div class="boxlabel">Reviewer</div>
+            <div class="small"><b>${esc(r.pid)} · ${esc(r.name || "(no name)")}</b></div>
+            <div class="small">${esc(r.tier)} background${r.organizer ? " · organizer" : ""} · wrote ${plural(r.wrote, "review")}${r.passed ? "" : " · did not pass the instruction check"}</div>
+            <details><summary>Intake answers</summary>${labelList(r.profile)}</details></div>
+          <div class="boxlabel">Your call on this review</div>
           ${
             CONFIG.showReviews
               ? `<div class="row"><button class="btn grow" data-rstatus="keep" aria-pressed="${d.status === "keep"}">Count it</button><button class="btn grow remove" data-rstatus="remove" aria-pressed="${d.status === "remove"}">Set aside</button></div>
               ${d.status === "remove" ? `<label class="field">Why</label><select data-rreason>${options(CONFIG.reviewReasons, d.reason)}</select>` : ""}
               <div class="chips">${CONFIG.reviewTags.map((t) => `<button class="tagbtn" data-rtag="${t.id}" title="${esc(t.help)}" aria-pressed="${d.tags.includes(t.id)}">${esc(t.label)}</button>`).join("")}</div>
-              <textarea data-rnote rows="1" placeholder="Note on this review (optional)">${esc(d.note)}</textarea>`
+              <textarea data-rnote rows="1" placeholder="Note on this review (optional)">${esc(d.note)}</textarea>
+              <details><summary>What these mean</summary>${labelList([["Count it", "The review stands. Leaving it undecided means the same."], ["Set aside", "Left out of the analysis, for how it was done: careless, misread, or from a test account."]].concat(CONFIG.reviewTags.map((t) => [t.label, t.help])))}</details>`
               : ""
           }</section>`;
         })

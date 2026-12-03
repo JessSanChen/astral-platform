@@ -65,7 +65,7 @@
   .folder.added { background:var(--note); border-color:var(--noteline); }
   .folder > .head { display:flex; align-items:center; gap:6px; padding:4px; font-weight:600; font-size:13px; }
   .folder > .head .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .chat { display:flex; align-items:center; gap:8px; padding:6px 4px; border-radius:6px; cursor:pointer; }
+  .chat { display:flex; align-items:flex-start; gap:8px; padding:6px 4px; border-radius:6px; cursor:pointer; }
   .chat:hover { background:#e6e3d8; }
   .chat.current { background:var(--accent); color:#fff; }
   .chat.current .chip { background:transparent; color:#fff; border-color:rgba(255,255,255,.5); }
@@ -74,8 +74,11 @@
   .chat .t { flex:1; min-width:0; }
   .chat .t b, .chat .t span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .chat .t b { font-weight:500; font-size:13px; }
-  .chat .t span { font-size:12px; opacity:.7; }
-  .chat input, .nobox { flex:none; margin:0; width:13px; }
+  .chat .t > span { font-size:12px; opacity:.7; }
+  .chat .t > .marks { display:flex; flex-wrap:wrap; gap:4px; opacity:1; margin-top:3px; white-space:normal; }
+  .marks .chip { font-size:11px; line-height:16px; padding:0 6px; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+  .chat input, .nobox { flex:none; margin:3px 0 0; width:13px; }
+  .chat .dot { margin-top:6px; }
   .dot { width:8px; height:8px; border-radius:50%; flex:none; border:1.5px solid #a8a59a; }
   .dot.keep { background:var(--accent); border-color:var(--accent); } .dot.remove { background:var(--warn); border-color:var(--warn); }
   .chat.current .dot { border-color:#fff; }
@@ -117,6 +120,9 @@
   details { margin-top:8px; } summary { cursor:pointer; color: var(--accent); font-size:13px; }
   .set { border:1px solid var(--line); border-radius:var(--r); padding:8px 12px; margin-bottom:8px; }
   .settitle { font-weight:600; font-size:13px; }
+  .who-box { background:var(--soft); border:1px solid var(--softline); border-radius:var(--r); padding:8px 12px; margin:12px 0; }
+  .who-box details { margin-top:4px; }
+  .boxlabel { font-size:12px; font-weight:600; color:var(--muted); margin-bottom:2px; }
   .quote { font-size:13px; border-left:3px solid var(--line); padding-left:10px; margin:8px 0; }
   .sec > .small, .sec > textarea { margin-top:8px; }
   .banner, .hint { font-size:13px; padding:12px 16px; border-bottom:1px solid var(--line); }

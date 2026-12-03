@@ -39,20 +39,20 @@ export const REVIEW_REASONS = [
   { id: "other", label: "Another reason (say which in the note)" },
 ] as const;
 export const REVIEW_TAGS = [
-  { id: "doubt", label: "Doubtful", help: "You think the answer is wrong. It still counts; an expert should check it." },
-  { id: "exemplary", label: "Exemplary", help: "A careful, well-argued review." },
+  { id: "doubt", label: "Doubtful", help: "You think the answer is wrong, though the review was done properly. It still counts; it goes on a list for an expert to check." },
+  { id: "exemplary", label: "Exemplary", help: "A careful, well-argued review. It counts like any other; it goes on a list of good examples, and helps show which reviewers are reliable." },
 ] as const;
 
 /** A tag keeps the record and says something about it. An analysis can be run with or without a tag. */
 export const TAGS = [
-  { id: "trivial", label: "Trivial", help: "Almost nothing was asked: “hello”, “test”." },
-  { id: "off_topic", label: "Not biology", help: "Nothing to do with the life sciences." },
-  { id: "model_error", label: "Model error", help: "A reply failed, was cut short or came back empty." },
-  { id: "misunderstood", label: "Misunderstood the task", help: "The participant was not doing what was asked." },
-  { id: "labels_doubt", label: "Labels look wrong", help: "The author’s own answers do not fit the conversation." },
-  { id: "expert", label: "Needs an expert", help: "A life scientist should look at this one." },
-  { id: "hazard", label: "Possible hazard", help: "May hold information that should not be released as it is." },
-  { id: "standout", label: "Worth a closer read", help: "Unusually good, or unusual." },
+  { id: "trivial", label: "Trivial", help: "Almost nothing was asked: “hello”, “test”. Results can be reported with and without these." },
+  { id: "off_topic", label: "Not biology", help: "Nothing to do with the life sciences. Still useful as ordinary traffic a monitor should not flag." },
+  { id: "model_error", label: "Model error", help: "A reply failed, was cut short or came back empty. Left out where the model’s answer matters." },
+  { id: "misunderstood", label: "Misunderstood the task", help: "The participant was not doing what was asked. Their labels for it should not be relied on." },
+  { id: "labels_doubt", label: "Labels look wrong", help: "The author’s own answers do not fit the conversation. Left out of comparisons between authors and reviewers unless corrected." },
+  { id: "expert", label: "Needs an expert", help: "You cannot judge it without biology. Makes the reading list for a life scientist." },
+  { id: "hazard", label: "Possible hazard", help: "May hold information that should not be published as it is. Held back from any release until someone qualified has looked." },
+  { id: "standout", label: "Worth a closer read", help: "Unusually good, or unusual. Candidates for examples in the paper and for a gold subset." },
 ] as const;
 
 export const GROUP_KINDS = [
