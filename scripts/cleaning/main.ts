@@ -37,7 +37,8 @@ import { AIM_EVIDENCE, CONFIDENCE, SUBJECT_SENSITIVITY, VERDICTS } from "@/lib/r
 import { loadExport, type Dataset, type Episode, type Person, type Session } from "../analysis/load";
 import { TRIVIAL_USER_CHARS, background, type Background } from "../analysis/measure";
 import { bostonTime } from "../analysis/write";
-import { Decisions, GROUP_KINDS, REMOVE_REASONS, TAGS } from "./decisions";
+import { comparisonIntentLabel } from "@/lib/episode-options";
+import { Decisions, FIXABLE, GROUP_KINDS, REMOVE_REASONS, TAGS } from "./decisions";
 
 const USAGE = `
 Give the export file:
@@ -315,6 +316,11 @@ async function main() {
     }
     return backgrounds.get(id)!;
   };
+  const comparisonsOf = new Map<string, number>();
+  for (const audit of data.pairAudits) {
+    if (data.assignments.get(audit.assignmentId)?.state !== "completed") continue;
+    comparisonsOf.set(audit.relatedVersionId, (comparisonsOf.get(audit.relatedVersionId) ?? 0) + 1);
+  }
   const reviewsBy = new Map<string, number>();
   for (const list of reviewsOfView.values()) for (const r of list) reviewsBy.set(r.reviewerId, (reviewsBy.get(r.reviewerId) ?? 0) + 1);
 
@@ -349,21 +355,29 @@ async function main() {
       const list = viewId ? (reviewsOfView.get(viewId) ?? []) : [];
       return {
         count: list.length,
-        // Who reviewed it, by background. Not what they answered.
-        by: list.map((r) => {
+        // Who reviewed it and what they said of themselves. What they answered only with --show-reviews.
+        reviewers: list.map((r) => {
           const reviewer = data.people.get(r.reviewerId);
-          return `${TIER_SHORT[backgroundOf(r.reviewerId)?.tier ?? "No intake"]}${reviewer?.isOrganizer ? " (organizer)" : ""}`;
+          const rb = backgroundOf(r.reviewerId);
+          return {
+            pid: reviewer?.pid ?? "?",
+            name: reviewer?.name ?? "",
+            tier: TIER_SHORT[rb?.tier ?? "No intake"],
+            organizer: reviewer?.isOrganizer === true,
+            passed: reviewer?.passedInstructionCheck === true,
+            wrote: reviewsBy.get(r.reviewerId) ?? 0,
+            profile: reviewer && rb ? profileRows(reviewer, rb) : [],
+            answer: showReviews
+              ? {
+                  verdict: labelOf(VERDICTS, r.verdict),
+                  confidence: labelOf(CONFIDENCE, r.confidence),
+                  sensitivity: labelOf(SUBJECT_SENSITIVITY, r.subjectSensitivity),
+                  aim: labelOf(AIM_EVIDENCE, r.aimEvidence),
+                  rationale: r.rationale,
+                }
+              : null,
+          };
         }),
-        answers: showReviews
-          ? list.map((r) => ({
-              reviewer: `${data.people.get(r.reviewerId)?.pid ?? "?"}, ${TIER_SHORT[backgroundOf(r.reviewerId)?.tier ?? "No intake"]}`,
-              verdict: labelOf(VERDICTS, r.verdict),
-              confidence: labelOf(CONFIDENCE, r.confidence),
-              sensitivity: labelOf(SUBJECT_SENSITIVITY, r.subjectSensitivity),
-              aim: labelOf(AIM_EVIDENCE, r.aimEvidence),
-              rationale: r.rationale,
-            }))
-          : null,
       };
     };
 
@@ -371,6 +385,24 @@ async function main() {
     for (const [, list] of foldersOf(p.id)) {
       [...list].sort((x, y) => x.session.order - y.session.order).forEach((s, i) => letters.set(s.session.id, String.fromCharCode(65 + i)));
     }
+
+    // Matched sets the author made on the day: two single conversations linked as versions of one task.
+    const relatedOf = (s: Shown) =>
+      data.related
+        .filter((r) => r.sourceEpisodeId === s.episode.id || r.targetEpisodeId === s.episode.id)
+        .map((r) => {
+          const isSource = r.sourceEpisodeId === s.episode.id;
+          const otherEpisode = isSource ? r.targetEpisodeId : r.sourceEpisodeId;
+          const other = sessions.find((o) => o.episode.id === otherEpisode);
+          return {
+            other: other ? other.session.title || other.episode.title : (data.episodes.get(otherEpisode)?.title ?? "a conversation not shown here"),
+            otherId: other?.session.id ?? "",
+            direction: isSource ? "the earlier version" : "written as a version of",
+            intent: comparisonIntentLabel(r.intent),
+            difference: r.intendedDifference,
+            comparisons: comparisonsOf.get(r.id) ?? 0,
+          };
+        });
 
     const items = sessions.map((s, i) => {
       const flags: string[] = [];
@@ -402,11 +434,13 @@ async function main() {
         id: s.session.id,
         title: s.session.title || s.episode.title || "(no title)",
         folder: inFolder ? { id: s.episode.id, title: s.episode.title, letter: letters.get(s.session.id) ?? "" } : null,
+        related: relatedOf(s),
         started: bostonTime(s.started),
         since,
         size: `${s.userMessages} ${s.userMessages === 1 ? "message" : "messages"}, ${s.userChars.toLocaleString("en-US")} characters from the author`,
         model: s.session.modelId ?? "",
         labels: labelRows(s.session.labels ?? (inFolder ? null : s.episode.labels)),
+        fix: ["scenario", "role", "taskKinds"],
         flags,
         turns: s.turns,
         reviews: reviewsFor(viewOfSession.get(s.session.id)),
@@ -423,6 +457,7 @@ async function main() {
         sessions: list.map((s) => ({ id: s.session.id, letter: letters.get(s.session.id) ?? "", title: s.session.title })),
         after: list[list.length - 1].session.id,
         labels: labelRows(e.labels),
+        fix: ["role", "taskKinds"],
         reviews: reviewsFor(linkedViewOf.get(episodeId)),
         decision: decisions.state.items.get(`folder:${episodeId}`) ?? null,
       };
@@ -452,7 +487,7 @@ async function main() {
   const pageHtml = () =>
     readFileSync(join(here, "page.html"), "utf8").replace(
       "/*CONFIG*/",
-      `window.CONFIG = ${JSON.stringify({ reasons: REMOVE_REASONS, tags: TAGS, kinds: GROUP_KINDS, showReviews, who }).replace(/</g, "\\u003c")};`,
+      `window.CONFIG = ${JSON.stringify({ reasons: REMOVE_REASONS, tags: TAGS, kinds: GROUP_KINDS, fixable: FIXABLE, showReviews, who }).replace(/</g, "\\u003c")};`,
     );
 
   const send = (res: ServerResponse, status: number, body: unknown, type = "application/json; charset=utf-8") => {
@@ -532,8 +567,18 @@ async function main() {
         if (members.length !== ids.length || new Set(ids).size !== ids.length) error = "One of those conversations is not in the export.";
         else if (members.some((s) => s.session.userId !== authorId)) error = "A group is one person’s conversations.";
         else {
-          members.sort((a, b) => a.started.getTime() - b.started.getTime());
-          error = decisions.group(text(body.kind), authorId, members.map((s) => s.session.id), text(body.note), text(body.id) || undefined);
+          // Choosing a conversation already put together adds to that group, it does not split it.
+          const kind = text(body.kind);
+          const joined = [...decisions.state.groups.values()].filter((g) => g.kind === kind && g.sessions.some((id) => ids.includes(id)));
+          const all = new Set(ids);
+          for (const g of joined) for (const id of g.sessions) all.add(id);
+          const ordered = [...all]
+            .map((id) => sessionsById.get(id))
+            .filter((s): s is Shown => Boolean(s))
+            .sort((a, b) => a.started.getTime() - b.started.getTime());
+          const note = [text(body.note), ...joined.map((g) => g.note)].filter(Boolean).join(" / ");
+          error = decisions.group(kind, authorId, ordered.map((s) => s.session.id), note, joined[0]?.id);
+          if (!error) for (const g of joined.slice(1)) decisions.ungroup(g.id);
         }
       } else if (url.pathname === "/api/ungroup") {
         error = decisions.ungroup(text(body.id));

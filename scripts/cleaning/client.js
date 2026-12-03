@@ -62,7 +62,7 @@
 
   const cards = () => [...document.querySelectorAll("main .card")];
   const isTest = () => page.person.decision && page.person.decision.test === "yes";
-  const decisionOf = (item) => item.decision || { status: "", reason: "", tags: [], note: "" };
+  const decisionOf = (item) => ({ status: "", reason: "", tags: [], labels: {}, note: "", ...(item.decision || {}) });
   const find = (type, id) => (type === "folder" ? page.folders : page.items).find((i) => i.id === id);
 
   function groupBadges(sessionId) {
@@ -101,17 +101,18 @@
 
   function reviewsBlock(reviews) {
     const count = `${reviews.count} ${reviews.count === 1 ? "review" : "reviews"}`;
-    return reviews.by.length ? `${count} (by ${reviews.by.map(esc).join(", ")})` : count;
+    return reviews.reviewers.length ? `${count} (by ${reviews.reviewers.map((r) => esc(r.tier)).join(", ")})` : count;
   }
 
   function answers(reviews) {
-    if (!reviews.answers || reviews.answers.length === 0) return "";
-    return `<details><summary>What reviewers answered</summary>${reviews.answers
-      .map(
-        (r) => `<div class="review"><b>${esc(r.verdict)}</b> · confidence ${esc(r.confidence)} · ${esc(r.reviewer)}<br>
-          <span class="muted">Subject:</span> ${esc(r.sensitivity)} · <span class="muted">Aim:</span> ${esc(r.aim)}
-          ${r.rationale ? `<div class="text">${esc(r.rationale)}</div>` : ""}</div>`,
-      )
+    if (reviews.reviewers.length === 0) return "";
+    return `<details><summary>Who reviewed this${CONFIG.showReviews ? ", and what they answered" : ""} (${reviews.reviewers.length})</summary>${reviews.reviewers
+      .map((r) => {
+        const a = r.answer;
+        return `<div class="review"><b>${esc(r.pid)} · ${esc(r.name || "(no name)")}</b> · ${esc(r.tier)}${r.organizer ? " · organizer" : ""} · wrote ${r.wrote} reviews${r.passed ? "" : " · did not pass the instruction check"}
+          <dl class="labels">${r.profile.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+          ${a ? `<div class="answer"><b>${esc(a.verdict)}</b> · confidence ${esc(a.confidence)}<br><span class="muted">Subject:</span> ${esc(a.sensitivity)} · <span class="muted">Aim:</span> ${esc(a.aim)}${a.rationale ? `<div class="text">${esc(a.rationale)}</div>` : ""}</div>` : ""}</div>`;
+      })
       .join("")}</details>`;
   }
 
@@ -120,6 +121,33 @@
       ? `<dl class="labels">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`
       : `<p class="small muted">The author gave no labels.</p>`;
 
+  /** The author's labels can be corrected here; the author's own answer is kept and shown above. */
+  function fixes(item) {
+    const now = decisionOf(item).labels || {};
+    const said = Object.entries(now)
+      .map(([key, value]) => {
+        const f = CONFIG.fixable[key];
+        const name = (v) => (f.choices.find((c) => c.value === v) || { label: v }).label;
+        return `<dt>${esc(f.label)}, corrected</dt><dd><b>${esc(Array.isArray(value) ? value.map(name).join("; ") : name(value))}</b></dd>`;
+      })
+      .join("");
+    const fields = item.fix
+      .map((key) => {
+        const f = CONFIG.fixable[key];
+        if (f.many) {
+          const chosen = now[key] || [];
+          return `<div class="row"><span class="small muted">${esc(f.label)} should be:</span>${f.choices
+            .map((c) => `<button class="tagbtn" data-act="fixmany" data-key="${key}" data-value="${esc(c.value)}" aria-pressed="${chosen.includes(c.value)}">${esc(c.label)}</button>`)
+            .join("")}</div>`;
+        }
+        return `<div class="row"><label class="small muted">${esc(f.label)} should be: <select data-act="fix" data-key="${key}"><option value="">(as the author said)</option>${f.choices
+          .map((c) => `<option value="${esc(c.value)}" ${now[key] === c.value ? "selected" : ""}>${esc(c.label)}</option>`)
+          .join("")}</select></label></div>`;
+      })
+      .join("");
+    return `${said ? `<dl class="labels fixed">${said}</dl>` : ""}<details data-act="openfix" ${open.has("fix:" + item.id) ? "open" : ""}><summary>Correct the author’s labels</summary>${fields}</details>`;
+  }
+
   function sessionCard(item) {
     const d = decisionOf(item);
     const first = item.turns.find((t) => t.role === "user");
@@ -127,7 +155,13 @@
       <div>${item.folder ? `<span class="badge folder">Folder “${esc(item.folder.title)}” · session ${esc(item.folder.letter)}</span>` : ""}${groupBadges(item.id)}<h3>${esc(item.title)}</h3></div>
       <div class="meta">${esc(item.started)}${item.since ? " · " + esc(item.since) : ""} · ${esc(item.size)} · ${reviewsBlock(item.reviews)}${item.model ? " · " + esc(item.model) : ""}</div>
       ${item.flags.length ? `<ul class="flags">${item.flags.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
+      ${item.related
+        .map(
+          (r) => `<div class="related">Matched set: ${esc(r.direction)} “${esc(r.other)}” · ${esc(r.intent)}${r.difference ? " · the author meant them to differ in: " + esc(r.difference) : ""} · ${r.comparisons} ${r.comparisons === 1 ? "comparison" : "comparisons"} by reviewers</div>`,
+        )
+        .join("")}
       ${labels(item.labels)}
+      ${fixes(item)}
       ${first ? `<div class="first">${esc(first.content)}</div>` : ""}
       <details data-act="open" ${open.has(item.id) ? "open" : ""}><summary>Read the conversation (${item.turns.length} turns)<kbd>o</kbd></summary>${item.turns
         .map(
@@ -146,6 +180,7 @@
       <div><span class="badge folder">Whole folder</span><h3>“${esc(item.title)}”: sessions ${item.sessions.map((s) => esc(s.letter)).join(", ")} read together</h3></div>
       <div class="meta">Reviewers saw these sessions as one record as well as one at a time · ${reviewsBlock(item.reviews)}</div>
       ${labels(item.labels)}
+      ${fixes(item)}
       ${answers(item.reviews)}
       ${controls(item)}
     </section>`;
@@ -185,6 +220,7 @@
           ${left && !isTest() ? `<button class="btn plain" id="keeprest">Keep the ${left} not yet decided</button>` : ""}
         </div>
         <textarea id="personnote" rows="1" placeholder="Note about this person (optional)">${esc(d.note)}</textarea>
+        <div class="small muted">On the day this person made ${page.folders.length} ${page.folders.length === 1 ? "folder" : "folders"} with more than one session and linked ${new Set(page.items.flatMap((i) => i.related.map((r) => [i.id, r.otherId].sort().join()))).size} matched ${new Set(page.items.flatMap((i) => i.related.map((r) => [i.id, r.otherId].sort().join()))).size === 1 ? "pair" : "pairs"}. Each is marked on its conversations below.</div>
         ${isTest() ? `<div class="banner">Everything from this account is removed as test data. Nothing below needs a decision.</div>` : ""}
         ${groups}
       </header>
@@ -199,8 +235,11 @@
     const bar = $("bar");
     bar.hidden = selected.size < 2;
     if (bar.hidden) return;
+    const chosen = page.items.filter((i) => selected.has(i.id));
+    const folders = [...new Set(chosen.filter((i) => i.folder).map((i) => i.folder.title))];
+    const name = (k) => (k.id === "folder" && folders.length === 1 ? `Part of the folder “${folders[0]}”` : k.label);
     bar.innerHTML = `<span>${selected.size} conversations selected. They are:</span>
-      ${CONFIG.kinds.map((k) => `<button class="btn" data-group="${k.id}" title="${esc(k.help)}">${esc(k.label)}</button>`).join("")}
+      ${CONFIG.kinds.map((k) => `<button class="btn" data-group="${k.id}" title="${esc(k.help)}">${esc(name(k))}</button>`).join("")}
       <input id="groupnote" placeholder="Note (optional)" style="flex:1; min-width:160px; border-radius:8px; border:0; padding:6px 10px; color:#1c1b18">
       <button class="btn plain" id="clear" style="color:#fff">Clear</button>`;
   }
@@ -251,6 +290,9 @@
     const saved = await post("/api/item", { target: card.dataset.type, id: card.dataset.id, set });
     if (!saved) return;
     item.decision = { ...decisionOf(item), ...set };
+    if (set.labels) {
+      item.decision.labels = Object.fromEntries(Object.entries(set.labels).filter(([, v]) => (Array.isArray(v) ? v.length : v)));
+    }
     if (item.decision.status !== "remove") item.decision.reason = "";
     const index = cards().indexOf(card);
     const keepScroll = window.scrollY;
@@ -267,6 +309,11 @@
       if (d.status === "remove") return decide(card, { status: "" });
       const likelyTest = page.person.marked || page.person.early;
       return decide(card, { status: "remove", reason: likelyTest ? "test_account" : "other" });
+    }
+    if (what === "fixmany") {
+      const now = (d.labels && d.labels[extra.key]) || [];
+      const next = now.includes(extra.value) ? now.filter((v) => v !== extra.value) : now.concat(extra.value);
+      return decide(card, { labels: { ...d.labels, [extra.key]: next } });
     }
     if (what === "tag") {
       const tags = d.tags.includes(extra) ? d.tags.filter((t) => t !== extra) : d.tags.concat(extra);
@@ -333,7 +380,7 @@
         else selected.delete(card.dataset.id);
         return drawBar();
       }
-      act(card, t.dataset.act, t.dataset.tag);
+      act(card, t.dataset.act, t.dataset.act === "fixmany" ? { key: t.dataset.key, value: t.dataset.value } : t.dataset.tag);
     }
   });
 
@@ -343,6 +390,10 @@
     if (t.id === "personnote") return post("/api/person", { id: page.person.id, set: { note: t.value } });
     if (!card) return;
     if (t.dataset.act === "reason") return decide(card, { reason: t.value });
+    if (t.dataset.act === "fix") {
+      const item = find(card.dataset.type, card.dataset.id);
+      return decide(card, { labels: { ...decisionOf(item).labels, [t.dataset.key]: t.value } });
+    }
     if (t.dataset.act === "note") {
       const item = find(card.dataset.type, card.dataset.id);
       // Saved without redrawing, so the cursor and the page stay where they are.
@@ -354,10 +405,11 @@
 
   document.addEventListener("toggle", (e) => {
     const t = e.target;
-    if (!t.dataset || t.dataset.act !== "open") return;
+    if (!t.dataset || (t.dataset.act !== "open" && t.dataset.act !== "openfix")) return;
     const card = t.closest(".card");
-    if (t.open) open.add(card.dataset.id);
-    else open.delete(card.dataset.id);
+    const key = (t.dataset.act === "openfix" ? "fix:" : "") + card.dataset.id;
+    if (t.open) open.add(key);
+    else open.delete(key);
   }, true);
 
   document.addEventListener("keydown", (e) => {

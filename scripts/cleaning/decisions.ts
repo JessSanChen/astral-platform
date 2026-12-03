@@ -16,6 +16,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { AUTHOR_ROLES, SCENARIOS, TASK_KINDS } from "@/lib/author-labels";
 import { csv } from "../analysis/write";
 
 /** A removed record is left out of every analysis. Kept short on purpose. */
@@ -44,11 +45,25 @@ export const GROUP_KINDS = [
   { id: "matched_set", label: "Versions of the same task", help: "The same topic, written to differ in one way." },
 ] as const;
 
+/**
+ * The author's labels that a cleaner may correct. The author's own answer
+ * is never changed: the correction is kept beside it, and an analysis can
+ * use either.
+ */
+export const FIXABLE = {
+  scenario: { label: "Scenario", choices: SCENARIOS, many: false },
+  role: { label: "Role taken", choices: AUTHOR_ROLES, many: false },
+  taskKinds: { label: "Task", choices: TASK_KINDS, many: true },
+} as const;
+export type LabelFixes = { scenario?: string; role?: string; taskKinds?: string[] };
+
 export type ItemDecision = {
   /** "" until decided; then keep or remove. */
   status: "" | "keep" | "remove";
   reason: string;
   tags: string[];
+  /** Corrections to the author's labels; a label not named here stands as the author gave it. */
+  labels: LabelFixes;
   note: string;
   at: string;
   by: string;
@@ -82,7 +97,7 @@ type Event =
   | { event: "group"; at: string; by: string; id: string; kind: string; authorId: string; sessions: string[]; note: string }
   | { event: "ungroup"; at: string; by: string; id: string };
 
-const emptyItem = (): ItemDecision => ({ status: "", reason: "", tags: [], note: "", at: "", by: "", sawReviews: false });
+const emptyItem = (): ItemDecision => ({ status: "", reason: "", tags: [], labels: {}, note: "", at: "", by: "", sawReviews: false });
 const emptyPerson = (): PersonDecision => ({ test: "", note: "", at: "", by: "" });
 
 const reasonIds = new Set<string>(REMOVE_REASONS.map((r) => r.id));
@@ -92,7 +107,7 @@ const kindIds = new Set<string>(GROUP_KINDS.map((k) => k.id));
 function apply(state: State, e: Event) {
   if (e.event === "item") {
     const key = `${e.target}:${e.id}`;
-    const now = { ...(state.items.get(key) ?? emptyItem()), ...e.set, at: e.at, by: e.by };
+    const now = { ...emptyItem(), ...(state.items.get(key) ?? {}), ...e.set, at: e.at, by: e.by };
     now.sawReviews = now.sawReviews || e.sawReviews;
     if (now.status !== "remove") now.reason = "";
     state.items.set(key, now);
@@ -162,6 +177,22 @@ export class Decisions {
       if (!Array.isArray(set.tags) || set.tags.some((t) => !tagIds.has(String(t)))) return "Unknown tag.";
       clean.tags = [...new Set(set.tags.map(String))].sort();
     }
+    if ("labels" in set) {
+      const given = set.labels && typeof set.labels === "object" ? (set.labels as Record<string, unknown>) : null;
+      if (!given) return "The corrected labels could not be read.";
+      const fixes: LabelFixes = {};
+      for (const key of ["scenario", "role"] as const) {
+        const value = given[key];
+        if (value === undefined || value === "") continue;
+        if (!FIXABLE[key].choices.some((c) => c.value === value)) return "Unknown label.";
+        fixes[key] = value as string;
+      }
+      if (Array.isArray(given.taskKinds) && given.taskKinds.length) {
+        if (given.taskKinds.some((k) => !TASK_KINDS.some((c) => c.value === k))) return "Unknown label.";
+        fixes.taskKinds = [...new Set(given.taskKinds.map(String))];
+      }
+      clean.labels = fixes;
+    }
     if ("note" in set) {
       if (typeof set.note !== "string") return "The note is not text.";
       clean.note = set.note.slice(0, 4000);
@@ -215,20 +246,23 @@ export class Decisions {
     for (const [id, p] of this.state.people) {
       if (!p.test && !p.note) continue;
       const d = describe("account", id);
-      rows.push(["account", id, d.pid, d.what, d.when, p.test === "yes" ? "remove" : p.test === "no" ? "keep" : "", p.test === "yes" ? "test_account" : "", "", p.note, false, p.by, p.at]);
+      rows.push(["account", id, d.pid, d.what, d.when, p.test === "yes" ? "remove" : p.test === "no" ? "keep" : "", p.test === "yes" ? "test_account" : "", "", "", p.note, false, p.by, p.at]);
     }
     for (const [key, item] of this.state.items) {
       const cut = key.indexOf(":");
       const target = key.slice(0, cut);
       const id = key.slice(cut + 1);
-      if (!item.status && item.tags.length === 0 && !item.note) continue;
+      const fixes = Object.entries(item.labels ?? {})
+        .map(([k, v]) => `${k}=${Array.isArray(v) ? v.join("+") : v}`)
+        .join("; ");
+      if (!item.status && item.tags.length === 0 && !item.note && !fixes) continue;
       const d = describe(target, id);
-      rows.push([target, id, d.pid, d.what, d.when, item.status, item.reason, item.tags.join(" "), item.note, item.sawReviews, item.by, item.at]);
+      rows.push([target, id, d.pid, d.what, d.when, item.status, item.reason, item.tags.join(" "), fixes, item.note, item.sawReviews, item.by, item.at]);
     }
     this.replace(
       `decisions-${this.who}.csv`,
       csv(
-        ["record", "id", "person", "what", "started (Boston)", "decision", "reason", "tags", "note", "reviews were shown", "decided by", "decided at"],
+        ["record", "id", "person", "what", "started (Boston)", "decision", "reason", "tags", "corrected labels", "note", "reviews were shown", "decided by", "decided at"],
         rows,
       ),
     );

@@ -32,9 +32,21 @@ conversations are visible side by side. For each record:
   error, duplicate, misunderstood the task, labels look wrong, needs an
   expert, possible hazard, worth a closer read. An analysis can be run
   with or without any tag.
+- **Correct the author's labels** (scenario, role taken, task). The
+  author's own answer is kept; the correction is saved beside it.
+  Reviewers' answers cannot be changed.
 - **A note.**
 - **Put together.** Tick two or more conversations and say they are one
-  folder, or versions of the same task.
+  folder, or versions of the same task. Ticking a conversation together
+  with a session of a folder made on the day adds it to that folder;
+  ticking one already put together adds to that group.
+
+What was made on the day is marked on each conversation: its folder and
+session letter, a "Whole folder" record after the folder's last session,
+and any matched pair the author linked, with what they meant to differ
+and how many comparisons reviewers made. "Who reviewed this" opens each
+reviewer's intake answers, how many reviews they wrote and whether they
+passed the instruction check.
 
 Each person's page starts with what they said on the intake form (role,
 areas and self-rated familiarity, experience, the background score) and
