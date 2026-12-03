@@ -417,6 +417,7 @@ async function main() {
           return {
             id: r.id,
             decision: decisions.state.items.get(`review:${r.id}`) ?? null,
+            reviewerTest: decisions.state.people.get(r.reviewerId)?.test === "yes",
             time: seconds < 90 ? `${Math.round(seconds)} s` : `${Math.round(seconds / 60)} min`,
             changed: r.revisionCount > 0,
             pid: reviewer?.pid ?? "?",

@@ -112,7 +112,19 @@
   .sec { padding:16px; border-bottom:1px solid var(--line); }
   .sec.last { border-bottom:0; }
   .sec h3 { font-size:14px; font-weight:600; margin-bottom:8px; }
-  .sec.review.keep { box-shadow: inset 3px 0 0 var(--accent); } .sec.review.remove { box-shadow: inset 3px 0 0 var(--warn); }
+  .off { opacity:.45; pointer-events:none; user-select:none; }
+  details.review { margin:0; border-bottom:1px solid var(--line); }
+  details.review > summary { display:flex; align-items:center; gap:8px; padding:12px 16px; color:var(--ink); list-style:none; }
+  details.review > summary::-webkit-details-marker { display:none; }
+  details.review > summary::after { content:"▸"; color:var(--muted); font-size:12px; }
+  details.review[open] > summary::after { content:"▾"; }
+  details.review > summary:hover { background:var(--bg); }
+  details.review .rt { flex:1; min-width:0; }
+  details.review .rt b { display:block; font-size:14px; }
+  details.review .rt span { display:block; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  details.review.aside > summary .rt b { text-decoration:line-through; color:var(--muted); }
+  .rbody { padding:0 16px 16px; }
+  .rbody > textarea { margin-top:8px; }
   dl.labels { display:grid; grid-template-columns: 120px 1fr; gap: 4px 12px; font-size:13px; }
   dl.labels dt { color: var(--muted); } dl.labels dd { margin:0; overflow-wrap:anywhere; }
   dl.fixed { background:var(--note); border:1px solid var(--noteline); border-radius:var(--r); padding:8px; margin-top:8px; }
@@ -130,7 +142,7 @@
   .opt input { margin:3px 0 0; flex:none; }
   .opt b { display:block; font-size:13px; font-weight:600; }
   .opt span span { display:block; font-size:12px; color:var(--muted); }
-  .seg { display:flex; gap:6px; }
+  .seg { display:flex; gap:6px; margin-top:12px; }
   .seg .btn { padding:0 6px; font-size:13px; }
   p.first { margin-top:0; }
   .info { position:relative; display:inline-flex; align-items:center; justify-content:center; width:15px; height:15px; margin-left:5px; border:1px solid #a8a59a; border-radius:50%; font: italic 600 10px/1 Georgia, serif; color:var(--muted); cursor:help; vertical-align:1px; }

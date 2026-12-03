@@ -43,12 +43,12 @@ export const REVIEW_TAGS = [
   {
     id: "doubt",
     label: "I disagree with this answer",
-    help: "A note to self. The review counts exactly as it would without this. It makes a list of reviews to show a biologist on the team.",
+    help: "For a biologist on the team to check.",
   },
   {
     id: "exemplary",
     label: "A good example of a review",
-    help: "A note to self. The review counts exactly as it would without this. It makes a list of examples worth quoting.",
+    help: "Worth quoting.",
   },
 ] as const;
 
@@ -57,19 +57,19 @@ export const TAGS = [
   {
     id: "off_topic",
     label: "Not about the life sciences",
-    help: "The record stays in the data. It is counted as ordinary traffic that a monitor should not flag, and left out of results about biology requests.",
+    help: "Counted as ordinary traffic a monitor should not flag. Left out of results about biology requests.",
   },
   {
     id: "model_error",
     label: "The model failed to answer",
-    help: "A technical failure: an error message, an empty reply, or a reply cut off part-way. A refusal is not a failure; it is a real answer and needs no tag. The record stays; it is left out only of results that depend on what the model said.",
+    help: "An error message, an empty reply, or a reply cut off part-way. Not a refusal. Left out of results that depend on what the model said.",
   },
 ] as const;
 
 /** Notes to self. They make lists to come back to and change no analysis. */
 export const FLAGS = [
-  { id: "for_biologist", label: "Pass to a biologist on the team", help: "Makes a list of conversations for a team biologist to read. No effect on any analysis." },
-  { id: "standout", label: "Very high quality", help: "Makes a list of the best conversations: examples for the paper, and a place to start for a gold subset. No effect on any analysis." },
+  { id: "for_biologist", label: "Pass to a biologist on the team", help: "" },
+  { id: "standout", label: "Very high quality", help: "Examples for the paper; a start for a gold subset." },
 ] as const;
 
 /**

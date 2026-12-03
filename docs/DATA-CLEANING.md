@@ -100,6 +100,13 @@ any pair the author linked on the day.
   not for its answer. Two notes to self change nothing: "I disagree
   with this answer" (a list to show a biologist) and "A good example of
   a review".
+- Each review folds shut to one line (its answer, the reviewer, and
+  whether you have counted it, set it aside or left a note). The
+  reviews of a conversation you remove, or of a test account, are set
+  aside automatically and shown greyed out; so is the Decisions tab of
+  a test account.
+- Under each control a line in bold says whether it is used for
+  analysis.
 - The small "i" beside a label or an answer shows the question that was
   asked and the choices that were offered.
 - **Author.** Their intake answers, how much they reviewed, whether

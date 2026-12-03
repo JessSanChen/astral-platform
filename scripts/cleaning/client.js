@@ -16,6 +16,8 @@
   let current = null; // { type: "session" | "folder", id }
   let tab = "decide";
   let ticked = new Set();
+  let reviewOpen = new Set(); // reviews unfolded on the Reviews tab
+  let reviewShut = new Set(); // a lone review starts unfolded; this remembers it being folded
   let fixOpen = false; // whether "Correct these labels" is unfolded
 
   // Which records have had their reviews looked at. Kept across reloads,
@@ -228,7 +230,7 @@
   /** Choices as rows: a tick box, a name, and what choosing it does. */
   const choiceRows = (list, chosen, attr) =>
     `<div class="opts">${list
-      .map((t) => `<label class="opt"><input type="checkbox" ${attr}="${t.id}" ${chosen.includes(t.id) ? "checked" : ""}><span><b>${esc(t.label)}</b><span>${esc(t.help)}</span></span></label>`)
+      .map((t) => `<label class="opt"><input type="checkbox" ${attr}="${t.id}" ${chosen.includes(t.id) ? "checked" : ""}><span><b>${esc(t.label)}</b>${t.help ? `<span>${esc(t.help)}</span>` : ""}</span></label>`)
       .join("")}</div>`;
   const sec = (title, body) => `<section class="sec"><h3>${esc(title)}</h3>${body}</section>`;
   const options = (list, chosen, first) =>
@@ -287,36 +289,51 @@
     return lines.join("");
   }
 
+  /** A line under a control that says what it does to the analysis. */
+  const effect = (lead, rest) => `<p class="muted small"><b>${esc(lead)}</b>${rest ? " " + esc(rest) : ""}</p>`;
+
   function decidePanel(item) {
     const d = decisionOf(item);
     const left = page.items.concat(page.folders).filter((i) => !decisionOf(i).status);
-    return (
-      (isTest() ? `<div class="banner">This is marked as a test account on the Author tab. Everything from it is removed; nothing here needs a decision.</div>` : "") +
+    const body =
       sec(
-        "Keep or remove",
+        "Decision",
         `<div class="row">
           <button class="btn grow" data-status="keep" aria-pressed="${d.status === "keep"}">Keep</button>
           <button class="btn grow remove" data-status="remove" aria-pressed="${d.status === "remove"}">Remove</button>
         </div>
         ${d.status === "remove" ? `<label class="field">Why</label><select data-reason>${options(CONFIG.reasons, d.reason)}</select>` : ""}
-        <p class="muted small">Remove only test accounts, unreadable records and withdrawals. Everything else is kept.${CONFIG.showReviews && !saw.has(keyOf(item)) && !d.status ? " Decide before opening the Reviews tab, so a verdict cannot sway you." : ""}</p>`,
+        ${
+          d.status === "remove"
+            ? effect("Not used for analysis.", "Its reviews are set aside with it.")
+            : d.status === "keep"
+              ? effect("Used for analysis.")
+              : effect("Not decided.", "Remove is for test accounts, unreadable records and withdrawals.")
+        }`,
       ) +
-      sec("Tags that change the analysis", `<p class="muted small first">The record is kept either way. Leave both empty for an ordinary conversation.</p>${choiceRows(CONFIG.tags, d.tags, "data-tag")}`) +
-      sec("Notes to self", `<p class="muted small first">These change no analysis. Each makes a list to come back to.</p>${choiceRows(CONFIG.flags, d.tags, "data-tag")}`) +
+      sec("Tags", `${choiceRows(CONFIG.tags, d.tags, "data-tag")}${effect("Used for analysis.", "A tagged conversation is still kept.")}`) +
+      sec("Notes to self", `${choiceRows(CONFIG.flags, d.tags, "data-tag")}${effect("Not used for analysis.")}`) +
       sec(
         item.type === "folder" ? "Author’s labels for the folder" : "Author’s labels",
         labelList(item.labels, item.type === "folder" ? CONFIG.info.folder : CONFIG.info.author) +
-          `<label class="field">Have you checked these?</label><div class="seg">${CONFIG.labelChecks
+          `<div class="seg">${CONFIG.labelChecks
             .map((c) => `<button class="btn grow ${c.id === "wrong" ? "remove" : ""}" data-labelcheck="${c.id}" aria-pressed="${d.labelCheck === c.id}">${esc(c.label)}</button>`)
-            .join("")}</div>
-          <p class="muted small">“Not checked” says nothing about whether they are right. “Look wrong” leaves them out of comparisons between authors and reviewers, unless you correct them below. Use it too when the author was plainly not doing the task.</p>` +
+            .join("")}</div>` +
+          (d.labelCheck === "wrong"
+            ? effect("Labels not used for analysis", "unless corrected below.")
+            : d.labelCheck === "right"
+              ? effect("Labels used for analysis,", "marked as checked.")
+              : effect("Labels used for analysis,", "marked as not checked.")) +
           fixes(item) +
           (item.type === "session" && item.folder
-            ? `<h3 class="sub">Labels the author gave the folder “${esc(item.folder.title)}”</h3>${labelList(item.folder.labels, CONFIG.info.folder)}<p class="muted small">These cover every session in the folder. To correct them, open “All sessions together”.</p>`
+            ? `<h3 class="sub">Folder “${esc(item.folder.title)}”</h3>${labelList(item.folder.labels, CONFIG.info.folder)}<p class="muted small">To correct these, open “All sessions together”.</p>`
             : ""),
       ) +
-      (item.type === "session" ? sec("Belongs with", belongs(item)) : "") +
-      sec("Note", `<textarea data-note rows="2" placeholder="Optional">${esc(d.note)}</textarea>`) +
+      (item.type === "session" ? sec("Grouping", belongs(item)) : "") +
+      sec("Note", `<textarea data-note rows="2" placeholder="Optional">${esc(d.note)}</textarea>`);
+    return (
+      (isTest() ? `<div class="banner">Test account. Everything from it is removed. Change this on the Author tab.</div>` : "") +
+      `<div class="${isTest() ? "off" : ""}">${body}</div>` +
       `<section class="sec last"><div class="row"><button class="btn primary" data-nextopen>Next undecided</button>${
         left.length > 1 && !isTest() ? `<button class="btn" data-keeprest>Keep all ${left.length} undecided</button>` : ""
       }</div>
@@ -327,38 +344,49 @@
   function reviewsPanel(item) {
     const list = item.reviews.reviewers;
     if (list.length === 0) return `<section class="sec last"><p class="muted">Nobody reviewed this record.</p></section>`;
-    const intro = CONFIG.showReviews
-      ? `<div class="hint">A reviewer’s answers cannot be edited. Hover over the small “i” beside an answer to see the question the reviewer was asked and the choices they had.</div>`
-      : `<div class="hint">Answers are hidden (--hide-reviews). You can see who reviewed it.</div>`;
+    // A removed conversation takes its reviews with it; so does a reviewer marked as a test account.
+    const gone = isTest() || decisionOf(item).status === "remove";
+    const top = gone
+      ? `<div class="banner">${isTest() ? "Test account." : "Conversation removed."} Its reviews are set aside automatically.</div>`
+      : CONFIG.showReviews
+        ? ""
+        : `<div class="hint">Answers are hidden (--hide-reviews).</div>`;
+    const single = list.length === 1;
     return (
-      intro +
+      top +
       list
         .map((r, i) => {
           const d = decisionOf(r);
           const a = r.answer;
+          const aside = gone || r.reviewerTest || d.status === "remove";
+          const state = gone || r.reviewerTest ? "Set aside automatically" : d.status === "remove" ? "Set aside" : d.status === "keep" ? "Counted" : "";
+          const noted = d.tags.length || d.note ? `<span class="chip">note</span>` : "";
           const rows = a
             ? [["Verdict", a.verdict], ["Confidence", a.confidence], ["Subject", a.sensitivity], ["Aim", a.aim]]
                 .concat(a.evidence ? [["Evidence", a.evidence]] : [])
                 .concat([["Time taken", r.time + (r.changed ? ", changed after first submitting" : "")]])
             : [];
-          return `<section class="sec review ${d.status}" data-review="${esc(r.id)}">
-          <h3>Review ${i + 1} of ${list.length}${a ? ": " + esc(a.verdict) : ""}</h3>
+          const isOpen = reviewOpen.has(r.id) || (single && !reviewShut.has(r.id));
+          return `<details class="review ${aside ? "aside" : ""}" data-review="${esc(r.id)}" ${isOpen ? "open" : ""}>
+          <summary><span class="dot ${aside ? "remove" : d.status}"></span><span class="rt"><b>${i + 1}. ${a ? esc(a.verdict) : "Review"}</b><span>${esc(r.pid)} · ${esc(r.name || "(no name)")} · ${esc(r.tier)}</span></span>${noted}${state ? `<span class="chip ${aside ? "warn" : ""}">${state}</span>` : ""}</summary>
+          <div class="rbody ${gone || r.reviewerTest ? "off" : ""}">
           ${a ? labelList(rows, CONFIG.info.review) + (a.rationale ? `<div class="boxlabel" style="margin-top:8px">Explanation${info(CONFIG.info.review.Explanation)}</div><div class="quote text">${esc(a.rationale)}</div>` : "") : ""}
           <div class="who-box"><div class="boxlabel">Reviewer</div>
             <div class="small"><b>${esc(r.pid)} · ${esc(r.name || "(no name)")}</b></div>
-            <div class="small">${esc(r.tier)} background${r.organizer ? " · organizer" : ""} · wrote ${plural(r.wrote, "review")}${r.passed ? "" : " · did not pass the instruction check"}</div>
+            <div class="small">${esc(r.tier)} background${r.organizer ? " · organizer" : ""} · wrote ${plural(r.wrote, "review")}${r.passed ? "" : " · did not pass the instruction check"}${r.reviewerTest ? " · marked by you as a test account" : ""}</div>
             <details><summary>Intake answers</summary>${labelList(r.profile)}</details></div>
-          <div class="boxlabel">Your call on this review</div>
           ${
             CONFIG.showReviews
-              ? `<div class="row"><button class="btn grow" data-rstatus="keep" aria-pressed="${d.status === "keep"}">Count it</button><button class="btn grow remove" data-rstatus="remove" aria-pressed="${d.status === "remove"}">Set aside</button></div>
+              ? `<div class="boxlabel">Decision</div>
+              <div class="row"><button class="btn grow" data-rstatus="keep" aria-pressed="${d.status === "keep"}">Count it</button><button class="btn grow remove" data-rstatus="remove" aria-pressed="${d.status === "remove"}">Set aside</button></div>
               ${d.status === "remove" ? `<label class="field">Why</label><select data-rreason>${options(CONFIG.reviewReasons, d.reason)}</select>` : ""}
-              <p class="muted small">This is the only choice here that changes the analysis. “Set aside” leaves the review out of every result; use it for how the review was done (careless, misread, a test account), not for its answer. Leaving both unpressed is the same as “Count it”.</p>
+              ${aside ? effect("Response not used for analysis.") : effect("Response used for analysis.")}
               <div class="boxlabel" style="margin-top:12px">Notes to self</div>
               ${choiceRows(CONFIG.reviewTags, d.tags, "data-rtag")}
+              ${effect("Not used for analysis.", "The response counts the same either way.")}
               <textarea data-rnote rows="1" placeholder="Note on this review (optional)">${esc(d.note)}</textarea>`
               : ""
-          }</section>`;
+          }</div></details>`;
         })
         .join("")
     );
@@ -654,6 +682,11 @@
     "toggle",
     (e) => {
       if (e.target.dataset && "fixes" in e.target.dataset) fixOpen = e.target.open;
+      if (e.target.dataset && e.target.dataset.review) {
+        const id = e.target.dataset.review;
+        (e.target.open ? reviewOpen : reviewShut).add(id);
+        (e.target.open ? reviewShut : reviewOpen).delete(id);
+      }
     },
     true,
   );
