@@ -38,6 +38,11 @@ To put chats together:
   the same task, or duplicates;
 - or tick several and choose at the bottom of the list.
 
+To add a chat to a set you already made (versions, same prompt on
+different models, duplicates), drag it onto any chat in that set: the
+menu offers "Add to its set". A chat's sets are listed under "Belongs
+with" on the Decisions tab, where it can be taken out or the set undone.
+
 The × on a row takes it back out; the × on a folder you made undoes it.
 
 **Same prompt, different models.** Many people sent the same or nearly

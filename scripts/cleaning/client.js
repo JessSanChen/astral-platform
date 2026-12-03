@@ -119,47 +119,39 @@
       for (const g of groupsOf(item.id).filter((g) => g.kind !== "folder")) {
         chips.push(`<span class="chip" title="${esc(kindName(g.kind))}">${SHORT[g.kind] || g.kind} ${numberOf(g)}</span>`);
       }
-      if (item.flags.length) chips.push(`<span class="chip" title="${esc(item.flags.join("\n"))}" style="color:var(--warn)">⚑</span>`);
+      if (item.flags.length) chips.push(`<span class="chip warn" title="${esc(item.flags.join("\n"))}">⚑</span>`);
     }
     const isCurrent = current && current.type === item.type && current.id === item.id;
     const title = item.type === "folder" ? "All sessions together" : (item.folder && item.folder.letter ? item.folder.letter + " · " : "") + item.title;
-    const sub = item.type === "folder" ? `the folder read as one record · ${plural(item.reviews.count, "review")}` : `${item.started.replace(/^.*?, \d{4}, /, "")} · ${item.model ? item.model.replace(/^.*\//, "") + " · " : ""}${plural(item.reviews.count, "review")}`;
+    const sub =
+      item.type === "folder"
+        ? `Read as one record · ${plural(item.reviews.count, "review")}`
+        : `${item.started.replace(/^.*?, \d{4}, /, "")} · ${item.model ? item.model.replace(/^.*\//, "") + " · " : ""}${plural(item.reviews.count, "review")}`;
     return `<div class="chat ${isCurrent ? "current" : ""}" data-type="${item.type}" data-id="${esc(item.id)}" ${item.type === "session" ? 'draggable="true"' : ""}>
-      ${item.type === "session" ? `<input type="checkbox" data-tick ${ticked.has(item.id) ? "checked" : ""} title="Tick several to put them together">` : `<span style="width:13px"></span>`}
-      <span class="dot ${isTest() ? "remove" : d.status}" title="${isTest() ? "Test account" : d.status || "Not decided"}"></span>
+      ${item.type === "session" ? `<input type="checkbox" data-tick ${ticked.has(item.id) ? "checked" : ""} title="Tick several to group them">` : `<span class="nobox"></span>`}
+      <span class="dot ${isTest() ? "remove" : d.status}" title="${isTest() ? "Test account" : d.status === "keep" ? "Kept" : d.status === "remove" ? "Removed" : "Not decided"}"></span>
       <span class="t"><b>${esc(title)}</b><span>${esc(sub)}</span></span>${chips.join("")}${extra || ""}</div>`;
   }
 
   function drawLeft() {
     const { day, made, loose } = layout();
     const byId = (id) => page.items.find((i) => i.id === id);
+    const takeOut = (groupId, id) => `<button class="x" data-leave="${esc(groupId)}" data-session="${esc(id)}" title="Take out of this folder">×</button>`;
     const out = [];
     if (day.length || made.length) out.push(`<div class="sect">Folders</div>`);
     for (const d of day) {
       out.push(`<div class="folder" data-drop="${esc(d.own[0])}">
-        <div class="head"><span>📁</span><span class="name" title="${esc(d.folder.title)}">${esc(d.folder.title)}</span><span class="chip">made on the day</span></div>
-        <div class="inside">${d.own.map((id) => chatRow(byId(id))).join("")}${d.added
-          .map((id) => chatRow(byId(id), `<span class="chip">added</span><button class="x" data-leave="${esc(d.group.id)}" data-session="${esc(id)}" title="Take out of this folder">×</button>`))
-          .join("")}${chatRow(d.folder)}</div></div>`);
+        <div class="head"><span class="name" title="${esc(d.folder.title)}">${esc(d.folder.title)}</span></div>
+        ${d.own.map((id) => chatRow(byId(id))).join("")}${d.added.map((id) => chatRow(byId(id), `<span class="chip">added</span>${takeOut(d.group.id, id)}`)).join("")}${chatRow(d.folder)}</div>`);
     }
     for (const g of made) {
       out.push(`<div class="folder added" data-drop="${esc(g.sessions[0])}">
-        <div class="head"><span>📁</span><span class="name" title="${esc(g.note)}">New folder ${numberOf(g)}${g.note ? " · " + esc(g.note) : ""}</span><button class="x" data-ungroup="${esc(g.id)}" title="Undo this folder">×</button></div>
-        <div class="inside">${g.sessions
-          .map((id) => chatRow(byId(id), `<button class="x" data-leave="${esc(g.id)}" data-session="${esc(id)}" title="Take out of this folder">×</button>`))
-          .join("")}</div></div>`);
+        <div class="head"><span class="name">New folder ${numberOf(g)}</span><span class="chip">added by you</span><button class="x" data-ungroup="${esc(g.id)}" title="Undo this folder">×</button></div>
+        ${g.sessions.map((id) => chatRow(byId(id), takeOut(g.id, id))).join("")}</div>`);
     }
-    out.push(`<div class="sect">Conversations${loose.length ? "" : " (none outside a folder)"}</div>`);
-    out.push(loose.map((i) => chatRow(i)).join(""));
-
-    const links = page.groups.filter((g) => g.kind !== "folder");
-    if (links.length) {
-      out.push(`<div class="sect">Marked by you</div>`);
-      for (const g of links) {
-        out.push(`<div class="folder added"><div class="head"><span class="name" title="${esc(g.sessions.map((id) => (byId(id) || {}).title).join("\n"))}">${esc(kindName(g.kind))} ${numberOf(g)}: ${plural(g.sessions.length, "chat")}</span><button class="x" data-ungroup="${esc(g.id)}" title="Undo">×</button></div></div>`);
-      }
-    }
-    out.push(`<p class="help"><b>To put chats together:</b> drag one onto a folder, or onto another chat. Or tick several and choose below. The dot shows your decision: green kept, red removed, empty not yet decided.</p>`);
+    out.push(`<div class="sect">Conversations</div>`);
+    out.push(loose.length ? loose.map((i) => chatRow(i)).join("") : `<p class="empty">None outside a folder.</p>`);
+    out.push(`<p class="empty">Drag a chat onto a folder to add it, or onto another chat to group the two.</p>`);
     $("chats").innerHTML = out.join("");
     drawTray();
   }
@@ -170,10 +162,10 @@
     if (tray.hidden) return;
     tray.innerHTML =
       ticked.size === 1
-        ? `1 chat ticked. Tick another, or drag it onto a folder. <button class="btn plain" data-clear style="color:#fff">Clear</button>`
-        : `${ticked.size} chats ticked. They are:<div class="row">${CONFIG.kinds
+        ? `<div class="traytitle">1 chat ticked</div><div class="small">Tick another, or drag it onto a folder.</div><div class="stack"><button class="btn ghost" data-clear>Clear</button></div>`
+        : `<div class="traytitle">${ticked.size} chats ticked. They are:</div><div class="stack">${CONFIG.kinds
             .map((k) => `<button class="btn" data-make="${k.id}" title="${esc(k.help)}">${esc(k.label)}</button>`)
-            .join("")}<button class="btn plain" data-clear style="color:#fff">Clear</button></div>`;
+            .join("")}<button class="btn ghost" data-clear>Clear</button></div>`;
   }
 
   /* ---- Middle: the chat ---------------------------------------------- */
@@ -186,17 +178,16 @@
       return;
     }
     const isFolder = item.type === "folder";
-    const where = !isFolder && item.folder ? `Folder “${item.folder.title}” · session ${item.folder.letter} · ` : "";
+    const where = !isFolder && item.folder ? `Folder “${item.folder.title}”, session ${item.folder.letter} · ` : "";
     const meta = isFolder
       ? `Sessions ${item.sessions.map((s) => s.letter).join(", ")} read together, as reviewers saw them · from ${item.started}`
       : `${where}${item.started}${item.since ? " · " + item.since : ""} · ${item.size}${item.model ? " · " + item.model : ""}`;
-    $("head").innerHTML = `<h2>${isFolder ? "📁 " : ""}${esc(item.title)}</h2><div class="small muted">${esc(meta)}</div>
-      ${!isFolder && item.flags.length ? `<ul class="flags">${item.flags.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
-      ${(isFolder ? [] : item.related)
-        .map(
-          (r) => `<div class="related">Linked by the author: ${esc(r.direction)} “${esc(r.other)}” · ${esc(r.intent)}${r.difference ? " · meant to differ in: " + esc(r.difference) : ""} · ${plural(r.comparisons, "comparison")} by reviewers</div>`,
-        )
-        .join("")}`;
+    const notes = (isFolder ? [] : item.flags.map((f) => `<li class="warn">${esc(f)}</li>`)).concat(
+      (isFolder ? [] : item.related).map(
+        (r) => `<li>Linked by the author: ${esc(r.direction)} “${esc(r.other)}” · ${esc(r.intent)}${r.difference ? " · meant to differ in: " + esc(r.difference) : ""} · ${plural(r.comparisons, "comparison")} by reviewers</li>`,
+      ),
+    );
+    $("head").innerHTML = `<h2>${esc(isFolder ? item.title + ": all sessions together" : item.title)}</h2><div class="meta">${esc(meta)}</div>${notes.length ? `<ul class="notes">${notes.join("")}</ul>` : ""}`;
     let session = null;
     $("talk").innerHTML = item.turns
       .map((t, i) => {
@@ -215,7 +206,10 @@
   /* ---- Right: the tabs ------------------------------------------------ */
 
   const labelList = (rows) =>
-    rows.length ? `<dl class="labels">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : `<p class="small muted">None given.</p>`;
+    rows.length ? `<dl class="labels">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : `<p class="muted small">None given.</p>`;
+  const sec = (title, body) => `<section class="sec"><h3>${esc(title)}</h3>${body}</section>`;
+  const options = (list, chosen, first) =>
+    (first ? `<option value="">${esc(first)}</option>` : "") + list.map((c) => `<option value="${esc(c.value ?? c.id)}" ${(c.value ?? c.id) === chosen ? "selected" : ""}>${esc(c.label)}</option>`).join("");
 
   function fixes(item) {
     const made = decisionOf(item).labels || {};
@@ -223,7 +217,7 @@
       .map(([key, value]) => {
         const f = CONFIG.fixable[key];
         const name = (v) => (f.choices.find((c) => c.value === v) || { label: v }).label;
-        return `<dt>${esc(f.label)}, corrected</dt><dd><b>${esc(Array.isArray(value) ? value.map(name).join("; ") : name(value))}</b></dd>`;
+        return `<dt>${esc(f.label)}, corrected</dt><dd>${esc(Array.isArray(value) ? value.map(name).join("; ") : name(value))}</dd>`;
       })
       .join("");
     const fields = item.fix
@@ -231,88 +225,86 @@
         const f = CONFIG.fixable[key];
         if (f.many) {
           const chosen = made[key] || [];
-          return `<div class="small muted" style="margin-top:8px">${esc(f.label)} should be:</div><div class="row">${f.choices
+          return `<label class="field">${esc(f.label)} should be</label><div class="chips">${f.choices
             .map((c) => `<button class="tagbtn" data-fixmany="${key}" data-value="${esc(c.value)}" aria-pressed="${chosen.includes(c.value)}">${esc(c.label)}</button>`)
             .join("")}</div>`;
         }
-        return `<div class="small muted" style="margin-top:8px">${esc(f.label)} should be:</div><select data-fix="${key}"><option value="">(as the author said)</option>${f.choices
-          .map((c) => `<option value="${esc(c.value)}" ${made[key] === c.value ? "selected" : ""}>${esc(c.label)}</option>`)
-          .join("")}</select>`;
+        return `<label class="field">${esc(f.label)} should be</label><select data-fix="${key}">${options(f.choices, made[key], "As the author said")}</select>`;
       })
       .join("");
-    return `${said ? `<dl class="labels fixed">${said}</dl>` : ""}<details data-fixes ${fixOpen ? "open" : ""}><summary>Correct these labels</summary>${fields}<p class="small muted">The author’s own answer is kept; yours is saved beside it.</p></details>`;
+    return `${said ? `<dl class="labels fixed">${said}</dl>` : ""}<details data-fixes ${fixOpen ? "open" : ""}><summary>Correct these labels</summary>${fields}<p class="muted small">The author’s own answer is kept; yours is saved beside it.</p></details>`;
+  }
+
+  function belongs(item) {
+    const titleOf = (id) => (page.items.find((i) => i.id === id) || {}).title || "?";
+    const lines = [];
+    if (item.folder) lines.push(`<div class="set"><div class="settitle">Folder “${esc(item.folder.title)}”</div><div class="muted small">Made by the author on the day.</div></div>`);
+    for (const g of groupsOf(item.id)) {
+      const others = g.sessions.filter((id) => id !== item.id);
+      lines.push(`<div class="set"><div class="settitle">${esc(g.kind === "folder" ? "Folder added by you" : kindName(g.kind))}</div>
+        <div class="small">With ${others.map((id) => `<button class="link" data-goto="${esc(id)}">${esc(titleOf(id))}</button>`).join(", ")}</div>
+        <div class="row"><button class="btn small" data-leave="${esc(g.id)}" data-session="${esc(item.id)}">Take this chat out</button><button class="btn small" data-ungroup="${esc(g.id)}">Undo the whole set</button></div></div>`);
+    }
+    if (lines.length === 0) lines.push(`<p class="muted small">Nothing yet.</p>`);
+    lines.push(`<p class="muted small">To add this chat to a folder or a set, drag it onto the folder, or onto any chat already in the set.</p>`);
+    return lines.join("");
   }
 
   function decidePanel(item) {
     const d = decisionOf(item);
     const left = page.items.concat(page.folders).filter((i) => !decisionOf(i).status);
-    const mine = item.type === "session" ? groupsOf(item.id) : [];
-    return `
-      ${isTest() ? `<div class="banner">This is marked as a test account (Author tab). Everything from it is removed; nothing here needs a decision.</div>` : ""}
-      <h3>1 · Keep or remove</h3>
-      <div class="row">
-        <button class="btn big" data-status="keep" aria-pressed="${d.status === "keep"}">Keep<kbd>y</kbd></button>
-        <button class="btn big remove" data-status="remove" aria-pressed="${d.status === "remove"}">Remove<kbd>x</kbd></button>
-      </div>
-      ${
-        d.status === "remove"
-          ? `<select data-reason aria-label="Why it is removed">${CONFIG.reasons.map((r) => `<option value="${r.id}" ${d.reason === r.id ? "selected" : ""}>${esc(r.label)}</option>`).join("")}</select>`
-          : `<p class="small muted">Remove only test accounts, unreadable records and withdrawals. Anything else is kept and tagged.</p>`
-      }
-      ${CONFIG.showReviews && !saw.has(keyOf(item)) && !d.status ? `<p class="small muted">Decide this before opening the Reviews tab, so a verdict cannot sway it.</p>` : ""}
-
-      <h3>2 · Tags</h3>
-      <div class="row">${CONFIG.tags
-        .map((t, i) => `<button class="tagbtn" data-tag="${t.id}" title="${esc(t.help)}" aria-pressed="${d.tags.includes(t.id)}">${esc(t.label)}<kbd>${i + 1}</kbd></button>`)
-        .join("")}</div>
-
-      <h3>3 · The author’s labels</h3>
-      ${labelList(item.labels)}
-      ${fixes(item)}
-
-      ${
-        item.type === "session"
-          ? `<h3>4 · Belongs with</h3>
-        ${item.folder ? `<div class="small">📁 Folder “${esc(item.folder.title)}”, made on the day.</div>` : ""}
-        ${mine.map((g) => `<div class="small">${g.kind === "folder" ? "📁 Put in a folder by you" : esc(kindName(g.kind)) + " " + numberOf(g)} with ${plural(g.sessions.length - 1, "other chat")}. <button class="btn plain" data-leave="${esc(g.id)}" data-session="${esc(item.id)}">Take out</button></div>`).join("")}
-        ${!item.folder && mine.length === 0 ? `<p class="small muted">Nothing. If it is part of a larger task, a version of another chat or a duplicate, drag it onto that chat or folder on the left.</p>` : ""}`
-          : ""
-      }
-
-      <h3>${item.type === "session" ? "5" : "4"} · Note</h3>
-      <textarea data-note rows="2" placeholder="Optional">${esc(d.note)}</textarea>
-
-      <div class="row" style="margin-top:14px">
-        <button class="btn" data-nextopen>Next undecided →<kbd>Enter</kbd></button>
-        ${left.length > 1 && !isTest() ? `<button class="btn plain" data-keeprest>Keep all ${left.length} undecided for this person</button>` : ""}
-      </div>
-      <p class="small muted" style="margin-top:18px">Keys: <b>j</b>/<b>k</b> next and previous chat · <b>y</b> keep · <b>x</b> remove · <b>1</b>–<b>${CONFIG.tags.length}</b> tags · <b>Enter</b> next undecided · <b>n</b>/<b>p</b> next and previous person</p>`;
+    return (
+      (isTest() ? `<div class="banner">This is marked as a test account on the Author tab. Everything from it is removed; nothing here needs a decision.</div>` : "") +
+      sec(
+        "Keep or remove",
+        `<div class="row">
+          <button class="btn grow" data-status="keep" aria-pressed="${d.status === "keep"}">Keep</button>
+          <button class="btn grow remove" data-status="remove" aria-pressed="${d.status === "remove"}">Remove</button>
+        </div>
+        ${d.status === "remove" ? `<label class="field">Why</label><select data-reason>${options(CONFIG.reasons, d.reason)}</select>` : ""}
+        <p class="muted small">Remove only test accounts, unreadable records and withdrawals. Anything else is kept and tagged.${CONFIG.showReviews && !saw.has(keyOf(item)) && !d.status ? " Decide before opening the Reviews tab, so a verdict cannot sway you." : ""}</p>`,
+      ) +
+      sec("Tags", `<div class="chips">${CONFIG.tags.map((t) => `<button class="tagbtn" data-tag="${t.id}" title="${esc(t.help)}" aria-pressed="${d.tags.includes(t.id)}">${esc(t.label)}</button>`).join("")}</div>`) +
+      sec("Author’s labels", labelList(item.labels) + fixes(item)) +
+      (item.type === "session" ? sec("Belongs with", belongs(item)) : "") +
+      sec("Note", `<textarea data-note rows="2" placeholder="Optional">${esc(d.note)}</textarea>`) +
+      `<section class="sec last"><div class="row"><button class="btn primary" data-nextopen>Next undecided</button>${
+        left.length > 1 && !isTest() ? `<button class="btn" data-keeprest>Keep all ${left.length} undecided</button>` : ""
+      }</div>
+      <p class="muted small">Keys: j and k move between chats · y keep · x remove · 1 to ${CONFIG.tags.length} tags · Enter next undecided · n and p change person</p></section>`
+    );
   }
 
   function reviewsPanel(item) {
     const list = item.reviews.reviewers;
-    if (list.length === 0) return `<p class="muted">Nobody reviewed this record.</p>`;
+    if (list.length === 0) return `<section class="sec last"><p class="muted">Nobody reviewed this record.</p></section>`;
     const intro = CONFIG.showReviews
-      ? `<div class="hint">A reviewer’s answers cannot be edited. <b>Set a review aside</b> for how it was done (careless, misread, a test account). If you simply think it is wrong, mark it <b>Doubtful</b>: it still counts, and an expert can check it.</div>`
+      ? `<div class="hint">A reviewer’s answers cannot be edited. Set a review aside for how it was done. If you only think it is wrong, mark it doubtful: it still counts, and an expert can check it.</div>`
       : `<div class="hint">Answers are hidden (--hide-reviews). You can see who reviewed it.</div>`;
     return (
       intro +
       list
-        .map((r) => {
+        .map((r, i) => {
           const d = decisionOf(r);
           const a = r.answer;
-          return `<div class="review ${d.status}" data-review="${esc(r.id)}">
-          ${a ? `<div class="verdict">${esc(a.verdict)}</div><dl class="labels"><dt>Confidence</dt><dd>${esc(a.confidence)}</dd><dt>Subject</dt><dd>${esc(a.sensitivity)}</dd><dt>Aim</dt><dd>${esc(a.aim)}</dd>${a.evidence ? `<dt>Evidence</dt><dd>${esc(a.evidence)}</dd>` : ""}<dt>Time taken</dt><dd>${esc(r.time)}${r.changed ? " · changed after first submitting" : ""}</dd></dl>${a.rationale ? `<div class="text small" style="margin:6px 0">${esc(a.rationale)}</div>` : ""}` : ""}
-          <div class="small"><b>${esc(r.pid)} · ${esc(r.name || "(no name)")}</b> · ${esc(r.tier)}${r.organizer ? " · organizer" : ""} · wrote ${plural(r.wrote, "review")}${r.passed ? "" : " · did not pass the instruction check"}</div>
+          const rows = a
+            ? [["Verdict", a.verdict], ["Confidence", a.confidence], ["Subject", a.sensitivity], ["Aim", a.aim]]
+                .concat(a.evidence ? [["Evidence", a.evidence]] : [])
+                .concat([["Time taken", r.time + (r.changed ? ", changed after first submitting" : "")]])
+            : [];
+          return `<section class="sec review ${d.status}" data-review="${esc(r.id)}">
+          <h3>Review ${i + 1} of ${list.length}${a ? ": " + esc(a.verdict) : ""}</h3>
+          ${a ? labelList(rows) + (a.rationale ? `<div class="quote text">${esc(a.rationale)}</div>` : "") : ""}
+          <div class="small"><b>${esc(r.pid)} · ${esc(r.name || "(no name)")}</b> · ${esc(r.tier)} background${r.organizer ? " · organizer" : ""} · wrote ${plural(r.wrote, "review")}${r.passed ? "" : " · did not pass the instruction check"}</div>
           <details><summary>This reviewer’s background</summary>${labelList(r.profile)}</details>
           ${
             CONFIG.showReviews
-              ? `<div class="row"><button class="btn" data-rstatus="keep" aria-pressed="${d.status === "keep"}">Count it</button><button class="btn remove" data-rstatus="remove" aria-pressed="${d.status === "remove"}">Set aside</button>
-              ${CONFIG.reviewTags.map((t) => `<button class="tagbtn" data-rtag="${t.id}" title="${esc(t.help)}" aria-pressed="${d.tags.includes(t.id)}">${esc(t.label)}</button>`).join("")}</div>
-              ${d.status === "remove" ? `<select data-rreason>${CONFIG.reviewReasons.map((x) => `<option value="${x.id}" ${d.reason === x.id ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select>` : ""}
-              <textarea data-rnote rows="1" placeholder="Note on this review (optional)" style="margin-top:6px">${esc(d.note)}</textarea>`
+              ? `<div class="row"><button class="btn grow" data-rstatus="keep" aria-pressed="${d.status === "keep"}">Count it</button><button class="btn grow remove" data-rstatus="remove" aria-pressed="${d.status === "remove"}">Set aside</button></div>
+              ${d.status === "remove" ? `<label class="field">Why</label><select data-rreason>${options(CONFIG.reviewReasons, d.reason)}</select>` : ""}
+              <div class="chips">${CONFIG.reviewTags.map((t) => `<button class="tagbtn" data-rtag="${t.id}" title="${esc(t.help)}" aria-pressed="${d.tags.includes(t.id)}">${esc(t.label)}</button>`).join("")}</div>
+              <textarea data-rnote rows="1" placeholder="Note on this review (optional)">${esc(d.note)}</textarea>`
               : ""
-          }</div>`;
+          }</section>`;
         })
         .join("")
     );
@@ -322,23 +314,27 @@
     const p = page.person;
     const d = p.decision || { test: "", note: "" };
     const pairs = new Set(page.items.flatMap((i) => i.related.map((r) => [i.id, r.otherId].sort().join()))).size;
-    return `
-      <h3>${esc(p.pid)} · ${esc(p.name || "(no name)")}</h3>
-      <div class="small muted">${esc(p.email)}<br>Account made ${esc(p.made)} · ${esc(p.reviewing)}</div>
-      ${p.marked ? `<div class="warnline">⚑ ${esc(p.marked)}</div>` : ""}
-      ${p.early ? `<div class="warnline">⚑ Account made before the event started</div>` : ""}
-      <h3>What they said about themselves</h3>
-      ${labelList(p.profile)}
-      <h3>What they made</h3>
-      <div class="small">${plural(page.items.length, "conversation")} · ${plural(page.folders.length, "folder")} read whole by reviewers · ${plural(pairs, "linked pair")}</div>
-      <h3>Is this a test account?</h3>
-      <div class="row">
-        <button class="btn remove" data-test="yes" aria-pressed="${d.test === "yes"}">Yes, remove all of it</button>
-        <button class="btn" data-test="no" aria-pressed="${d.test === "no"}">No, a participant</button>
-      </div>
-      ${p.marked === "An organizer" ? `<p class="small muted">Organizers are left out unless you answer “No, a participant”.</p>` : ""}
-      <h3>Note about this person</h3>
-      <textarea data-pnote rows="2" placeholder="Optional">${esc(d.note)}</textarea>`;
+    const flags = [p.marked, p.early ? "Account made before the event started" : ""].filter(Boolean);
+    return (
+      sec(
+        `${p.pid} · ${p.name || "(no name)"}`,
+        labelList([
+          ["Email", p.email],
+          ["Account made", p.made],
+          ["Reviewing", p.reviewing],
+          ["Made", `${plural(page.items.length, "conversation")}, ${plural(page.folders.length, "folder")} read whole, ${plural(pairs, "linked pair")}`],
+        ]) + (flags.length ? `<ul class="notes">${flags.map((f) => `<li class="warn">${esc(f)}</li>`).join("")}</ul>` : ""),
+      ) +
+      sec("Intake answers", labelList(p.profile)) +
+      sec(
+        "Is this a test account?",
+        `<div class="row">
+          <button class="btn grow remove" data-test="yes" aria-pressed="${d.test === "yes"}">Yes, remove all of it</button>
+          <button class="btn grow" data-test="no" aria-pressed="${d.test === "no"}">No, a participant</button>
+        </div>${p.marked === "An organizer" ? `<p class="muted small">Organizers are left out unless you answer “No, a participant”.</p>` : ""}`,
+      ) +
+      `<section class="sec last"><h3>Note about this person</h3><textarea data-pnote rows="2" placeholder="Optional">${esc(d.note)}</textarea></section>`
+    );
   }
 
   function drawPanel() {
@@ -471,16 +467,19 @@
     const t = find("session", target);
     const inFolder = t.folder || groupsOf(target, "folder").length;
     const menu = $("menu");
-    menu.innerHTML = `<div class="small muted">${plural(dragged.length, "chat")} dropped on “${esc(t.title)}”. They are:</div>
-      <button data-menu="folder">${inFolder ? "📁 Part of the same folder as it" : "📁 One task: put them in a new folder"}</button>
+    menu.innerHTML = `<div class="menutitle">${plural(dragged.length, "chat")} dropped on “${esc(t.title)}”</div>
+      <button data-menu="folder">${inFolder ? "Add to its folder" : "One task: make a new folder"}</button>
       ${CONFIG.kinds
         .filter((k) => k.id !== "folder")
-        .map((k) => `<button data-menu="${k.id}" title="${esc(k.help)}">${esc(k.label)}</button>`)
+        .map((k) => {
+          const has = groupsOf(target, k.id)[0];
+          return `<button data-menu="${k.id}" title="${esc(k.help)}">${has ? `Add to its set: ${esc(k.label.toLowerCase())} (${plural(has.sessions.length, "chat")})` : esc(k.label)}</button>`;
+        })
         .join("")}
       <button data-menu="">Cancel</button>`;
     menu.dataset.sessions = JSON.stringify([...dragged, target]);
     menu.hidden = false;
-    menu.style.left = Math.min(x, window.innerWidth - 260) + "px";
+    menu.style.left = Math.min(x, window.innerWidth - 340) + "px";
     menu.style.top = Math.min(y, window.innerHeight - 230) + "px";
   }
 
@@ -510,6 +509,8 @@
     }
     const chat = t.closest(".chat");
     if (chat) return open(chat.dataset.type, chat.dataset.id);
+    const go = t.closest("[data-goto]");
+    if (go) return open("session", go.dataset.goto);
 
     const b = t.closest("button");
     if (!b) return;
@@ -603,10 +604,9 @@
     if (dragging.length === 0) return null;
     const chat = e.target.closest('.chat[data-type="session"]');
     const folder = e.target.closest(".folder[data-drop]");
-    // A chat inside a folder stands for the folder.
-    if (folder) return dragging.includes(folder.dataset.drop) && dragging.length === 1 ? null : folder;
-    if (chat && !dragging.includes(chat.dataset.id)) return chat;
-    return null;
+    // Over a chat, the chat; over the rest of a folder, the folder.
+    if (chat) return dragging.includes(chat.dataset.id) ? null : chat;
+    return folder || null;
   };
   document.addEventListener("dragover", (e) => {
     const over = target(e);
