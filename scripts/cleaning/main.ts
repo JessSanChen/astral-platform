@@ -430,6 +430,12 @@ async function main() {
       if (s.userChars < TRIVIAL_USER_CHARS) flags.push(`The author wrote ${s.userChars} characters in all`);
       if (s.failedReplies) flags.push(`${s.failedReplies} ${s.failedReplies === 1 ? "reply" : "replies"} failed or came back empty`);
       const same = (copies.get(s.fingerprint) ?? []).filter((o) => o !== s);
+      const otherModels = same.filter((o) => o.session.userId === s.session.userId && o.session.modelId !== s.session.modelId);
+      if (otherModels.length) {
+        flags.push(
+          `The author sent the same words to ${[...new Set(otherModels.map((o) => o.session.modelId ?? "another model"))].join(", ")}: same prompt, different models?`,
+        );
+      }
       if (same.length) {
         flags.push(
           `Same words as ${same
@@ -445,7 +451,11 @@ async function main() {
         if (s.started < before.ended) since = "started while the one before was still going";
         const alike = overlap(s.words, before.words);
         if (before.episode.id !== s.episode.id && !same.includes(before) && alike >= SIMILAR_FROM) {
-          flags.push(`Shares ${Math.round(alike * 100)}% of its words with the one before: one task, or versions of one?`);
+          flags.push(
+            before.session.modelId !== s.session.modelId
+              ? `Shares ${Math.round(alike * 100)}% of its words with the one before, on a different model: same prompt, different models?`
+              : `Shares ${Math.round(alike * 100)}% of its words with the one before: one task, or versions of one?`,
+          );
         }
       }
       const inFolder = s.episode.isFolder;

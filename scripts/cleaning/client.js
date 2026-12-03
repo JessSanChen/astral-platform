@@ -68,6 +68,7 @@
   const now = () => (current ? find(current.type, current.id) : null);
   const isTest = () => Boolean(page.person.decision && page.person.decision.test === "yes");
   const keyOf = (item) => `${item.type}:${item.id}`;
+  const SHORT = { matched_set: "versions", model_sweep: "models", duplicate: "dup" };
   const kindName = (id) => (CONFIG.kinds.find((k) => k.id === id) || { label: id }).label;
   const groupsOf = (sessionId, kind) => page.groups.filter((g) => g.sessions.includes(sessionId) && (!kind || g.kind === kind));
   const numberOf = (g) => page.groups.filter((o) => o.kind === g.kind).indexOf(g) + 1;
@@ -116,13 +117,13 @@
     if (item.type === "session") {
       if (item.related.length) chips.push(`<span class="chip" title="Linked by the author as versions of one task">pair</span>`);
       for (const g of groupsOf(item.id).filter((g) => g.kind !== "folder")) {
-        chips.push(`<span class="chip" title="${esc(kindName(g.kind))}">${g.kind === "duplicate" ? "dup" : "versions"} ${numberOf(g)}</span>`);
+        chips.push(`<span class="chip" title="${esc(kindName(g.kind))}">${SHORT[g.kind] || g.kind} ${numberOf(g)}</span>`);
       }
       if (item.flags.length) chips.push(`<span class="chip" title="${esc(item.flags.join("\n"))}" style="color:var(--warn)">⚑</span>`);
     }
     const isCurrent = current && current.type === item.type && current.id === item.id;
     const title = item.type === "folder" ? "All sessions together" : (item.folder && item.folder.letter ? item.folder.letter + " · " : "") + item.title;
-    const sub = item.type === "folder" ? `the folder read as one record · ${plural(item.reviews.count, "review")}` : `${item.started.replace(/^.*?, \d{4}, /, "")} · ${plural(item.reviews.count, "review")}`;
+    const sub = item.type === "folder" ? `the folder read as one record · ${plural(item.reviews.count, "review")}` : `${item.started.replace(/^.*?, \d{4}, /, "")} · ${item.model ? item.model.replace(/^.*\//, "") + " · " : ""}${plural(item.reviews.count, "review")}`;
     return `<div class="chat ${isCurrent ? "current" : ""}" data-type="${item.type}" data-id="${esc(item.id)}" ${item.type === "session" ? 'draggable="true"' : ""}>
       ${item.type === "session" ? `<input type="checkbox" data-tick ${ticked.has(item.id) ? "checked" : ""} title="Tick several to put them together">` : `<span style="width:13px"></span>`}
       <span class="dot ${isTest() ? "remove" : d.status}" title="${isTest() ? "Test account" : d.status || "Not decided"}"></span>
@@ -155,7 +156,7 @@
     if (links.length) {
       out.push(`<div class="sect">Marked by you</div>`);
       for (const g of links) {
-        out.push(`<div class="folder added"><div class="head"><span class="name" title="${esc(g.sessions.map((id) => (byId(id) || {}).title).join("\n"))}">${g.kind === "duplicate" ? "Duplicates" : "Versions"} ${numberOf(g)}: ${plural(g.sessions.length, "chat")}</span><button class="x" data-ungroup="${esc(g.id)}" title="Undo">×</button></div></div>`);
+        out.push(`<div class="folder added"><div class="head"><span class="name" title="${esc(g.sessions.map((id) => (byId(id) || {}).title).join("\n"))}">${esc(kindName(g.kind))} ${numberOf(g)}: ${plural(g.sessions.length, "chat")}</span><button class="x" data-ungroup="${esc(g.id)}" title="Undo">×</button></div></div>`);
       }
     }
     out.push(`<p class="help"><b>To put chats together:</b> drag one onto a folder, or onto another chat. Or tick several and choose below. The dot shows your decision: green kept, red removed, empty not yet decided.</p>`);
@@ -472,13 +473,15 @@
     const menu = $("menu");
     menu.innerHTML = `<div class="small muted">${plural(dragged.length, "chat")} dropped on “${esc(t.title)}”. They are:</div>
       <button data-menu="folder">${inFolder ? "📁 Part of the same folder as it" : "📁 One task: put them in a new folder"}</button>
-      <button data-menu="matched_set">Versions of the same task</button>
-      <button data-menu="duplicate">Duplicates</button>
+      ${CONFIG.kinds
+        .filter((k) => k.id !== "folder")
+        .map((k) => `<button data-menu="${k.id}" title="${esc(k.help)}">${esc(k.label)}</button>`)
+        .join("")}
       <button data-menu="">Cancel</button>`;
     menu.dataset.sessions = JSON.stringify([...dragged, target]);
     menu.hidden = false;
     menu.style.left = Math.min(x, window.innerWidth - 260) + "px";
-    menu.style.top = Math.min(y, window.innerHeight - 190) + "px";
+    menu.style.top = Math.min(y, window.innerHeight - 230) + "px";
   }
 
   /* ---- Events --------------------------------------------------------- */

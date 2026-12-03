@@ -58,7 +58,12 @@ export const TAGS = [
 export const GROUP_KINDS = [
   { id: "folder", label: "One folder", help: "One task spread over several conversations." },
   { id: "matched_set", label: "Versions of the same task", help: "The same topic, written to differ in one way." },
-  { id: "duplicate", label: "Duplicates", help: "The same conversation more than once." },
+  {
+    id: "model_sweep",
+    label: "Same prompt, different models",
+    help: "The author asked the same or nearly the same thing of several models, to compare them. Each chat stays its own record.",
+  },
+  { id: "duplicate", label: "Duplicates", help: "The same conversation more than once, on the same model: a resubmission, not a comparison." },
 ] as const;
 
 /**

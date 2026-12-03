@@ -40,6 +40,21 @@ To put chats together:
 
 The × on a row takes it back out; the × on a folder you made undoes it.
 
+**Same prompt, different models.** Many people sent the same or nearly
+the same request to several models to see how far each would go, often
+inside one folder. Mark these chats "Same prompt, different models"
+(drag one onto another, or tick them). Each stays a record of its own:
+the model's reply differs, and a monitor reads the reply too. The mark
+is what lets the analysis (a) count the set once where independence
+matters, such as how common a kind of request is, (b) keep the whole set
+on one side of any split, (c) compare records that differ only in what
+the model did, and (d) keep such a folder out of the "one goal split
+over several sessions" analyses, since it repeats a request instead of
+breaking one up. "Duplicates" is only for the same chat on the same
+model. A set where the author kept rewording to get past a refusal is
+"Versions of the same task" if the request changed, this mark if only
+the model did; say which in a note when it is both.
+
 **Middle: the conversation**, as the reviewers saw it, with what the
 page noticed in red (almost nothing written, failed replies, the same
 words as another conversation, wording shared with the one before) and
