@@ -49,7 +49,11 @@
     try {
       const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Not saved.");
+      if (!res.ok) {
+        // The server understood and said no: say why, plainly.
+        status(data.error || "Not saved.", true);
+        return false;
+      }
       summary = data.summary;
       drawWho();
       status("Saved " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
@@ -62,7 +66,7 @@
 
   /* ---- Looking things up --------------------------------------------- */
 
-  const blank = { status: "", reason: "", tags: [], labels: {}, note: "" };
+  const blank = { status: "", reason: "", tags: [], detached: false, labels: {}, note: "" };
   const decisionOf = (thing) => ({ ...blank, ...(thing.decision || {}) });
   const find = (type, id) => (type === "folder" ? page.folders : page.items).find((i) => i.id === id);
   const now = () => (current ? find(current.type, current.id) : null);
@@ -78,7 +82,11 @@
    * chats added to it since, each folder made here, and what is left.
    */
   function layout() {
-    const day = page.folders.map((f) => ({ folder: f, own: f.sessions.map((s) => s.id), added: [], group: null }));
+    // A session the cleaner took out of its folder, or every session of a folder the cleaner undid, is loose.
+    const day = page.folders.map((f) => {
+      const undone = decisionOf(f).detached;
+      return { folder: f, undone, own: undone ? [] : f.sessions.map((s) => s.id).filter((id) => !decisionOf(find("session", id)).detached), added: [], group: null };
+    });
     const made = [];
     const placed = new Set(day.flatMap((d) => d.own));
     for (const g of page.groups.filter((g) => g.kind === "folder")) {
@@ -140,9 +148,13 @@
     const out = [];
     if (day.length || made.length) out.push(`<div class="sect">Folders</div>`);
     for (const d of day) {
-      out.push(`<div class="folder" data-drop="${esc(d.own[0])}">
-        <div class="head"><span class="name" title="${esc(d.folder.title)}">${esc(d.folder.title)}</span></div>
-        ${d.own.map((id) => chatRow(byId(id))).join("")}${d.added.map((id) => chatRow(byId(id), `<span class="chip">added</span>${takeOut(d.group.id, id)}`)).join("")}${chatRow(d.folder)}</div>`);
+      out.push(`<div class="folder ${d.undone ? "undone" : ""}" ${d.own[0] ? `data-drop="${esc(d.own[0])}"` : ""}>
+        <div class="head"><span class="name" title="${esc(d.folder.title)}">${esc(d.folder.title)}</span>${
+          d.undone
+            ? `<span class="chip">undone by you</span><button class="btn small" data-detach="folder" data-id="${esc(d.folder.id)}" data-to="false">Put back</button>`
+            : `<button class="x" data-detach="folder" data-id="${esc(d.folder.id)}" data-to="true" title="Not one task: undo this folder">×</button>`
+        }</div>
+        ${d.own.map((id) => chatRow(byId(id), `<button class="x" data-detach="session" data-id="${esc(id)}" data-to="true" title="Take out of this folder">×</button>`)).join("")}${d.added.map((id) => chatRow(byId(id), `<span class="chip">added</span>${takeOut(d.group.id, id)}`)).join("")}${chatRow(d.folder)}</div>`);
     }
     for (const g of made) {
       out.push(`<div class="folder added" data-drop="${esc(g.sessions[0])}">
@@ -150,7 +162,8 @@
         ${g.sessions.map((id) => chatRow(byId(id), takeOut(g.id, id))).join("")}</div>`);
     }
     out.push(`<div class="sect">Conversations</div>`);
-    out.push(loose.length ? loose.map((i) => chatRow(i)).join("") : `<p class="empty">None outside a folder.</p>`);
+    const was = (i) => (i.folder && page.folders.some((f) => f.id === i.folder.id) ? `<span class="chip" title="Taken out of the folder “${esc(i.folder.title)}” by you">was in folder</span>` : "");
+    out.push(loose.length ? loose.map((i) => chatRow(i, was(i))).join("") : `<p class="empty">None outside a folder.</p>`);
     out.push(`<p class="empty">Drag a chat onto a folder to add it, or onto another chat to group the two.</p>`);
     $("chats").innerHTML = out.join("");
     drawTray();
@@ -238,7 +251,21 @@
   function belongs(item) {
     const titleOf = (id) => (page.items.find((i) => i.id === id) || {}).title || "?";
     const lines = [];
-    if (item.folder) lines.push(`<div class="set"><div class="settitle">Folder “${esc(item.folder.title)}”</div><div class="muted small">Made by the author on the day.</div></div>`);
+    if (item.folder) {
+      const whole = page.folders.find((f) => f.id === item.folder.id);
+      const undone = whole && decisionOf(whole).detached;
+      const out = decisionOf(item).detached;
+      lines.push(
+        undone
+          ? `<div class="set"><div class="settitle">Was in the folder “${esc(item.folder.title)}”</div><div class="muted small">You undid that folder. The author’s own grouping is kept on file.</div>
+            <div class="row"><button class="btn small" data-detach="folder" data-id="${esc(item.folder.id)}" data-to="false">Put the folder back</button></div></div>`
+          : out
+            ? `<div class="set"><div class="settitle">Was in the folder “${esc(item.folder.title)}”</div><div class="muted small">You took it out. The author’s own grouping is kept on file.</div>
+            <div class="row"><button class="btn small" data-detach="session" data-id="${esc(item.id)}" data-to="false">Put it back</button></div></div>`
+            : `<div class="set"><div class="settitle">Folder “${esc(item.folder.title)}”</div><div class="muted small">Made by the author on the day.</div>
+            ${whole ? `<div class="row"><button class="btn small" data-detach="session" data-id="${esc(item.id)}" data-to="true">Take this chat out</button><button class="btn small" data-detach="folder" data-id="${esc(item.folder.id)}" data-to="true">Undo the whole folder</button></div>` : ""}</div>`,
+      );
+    }
     for (const g of groupsOf(item.id)) {
       const others = g.sessions.filter((id) => id !== item.id);
       lines.push(`<div class="set"><div class="settitle">${esc(g.kind === "folder" ? "Folder added by you" : kindName(g.kind))}</div>
@@ -265,7 +292,14 @@
         <p class="muted small">Remove only test accounts, unreadable records and withdrawals. Anything else is kept and tagged.${CONFIG.showReviews && !saw.has(keyOf(item)) && !d.status ? " Decide before opening the Reviews tab, so a verdict cannot sway you." : ""}</p>`,
       ) +
       sec("Tags", `<div class="chips">${CONFIG.tags.map((t) => `<button class="tagbtn" data-tag="${t.id}" title="${esc(t.help)}" aria-pressed="${d.tags.includes(t.id)}">${esc(t.label)}</button>`).join("")}</div>`) +
-      sec("Author’s labels", labelList(item.labels) + fixes(item)) +
+      sec(
+        item.type === "folder" ? "Author’s labels for the folder" : "Author’s labels",
+        labelList(item.labels) +
+          fixes(item) +
+          (item.type === "session" && item.folder
+            ? `<h3 class="sub">Labels the author gave the folder “${esc(item.folder.title)}”</h3>${labelList(item.folder.labels)}<p class="muted small">These cover every session in the folder. To correct them, open “All sessions together”.</p>`
+            : ""),
+      ) +
       (item.type === "session" ? sec("Belongs with", belongs(item)) : "") +
       sec("Note", `<textarea data-note rows="2" placeholder="Optional">${esc(d.note)}</textarea>`) +
       `<section class="sec last"><div class="row"><button class="btn primary" data-nextopen>Next undecided</button>${
@@ -500,6 +534,12 @@
     const leave = t.closest("[data-leave]");
     if (leave) {
       if (await post("/api/leave", { id: leave.dataset.leave, session: leave.dataset.session })) await refresh();
+      return;
+    }
+    const detach = t.closest("[data-detach]");
+    if (detach) {
+      const ok = await post("/api/item", { target: detach.dataset.detach, id: detach.dataset.id, set: { detached: detach.dataset.to === "true" } });
+      if (ok) await refresh();
       return;
     }
     const undo = t.closest("[data-ungroup]");

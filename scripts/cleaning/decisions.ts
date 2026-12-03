@@ -83,6 +83,12 @@ export type ItemDecision = {
   status: "" | "keep" | "remove";
   reason: string;
   tags: string[];
+  /**
+   * For a session: taken out of the folder its author put it in. For a
+   * folder: the folder is undone, it was not one task. The author's folder
+   * is not changed; this is the cleaner's view of it.
+   */
+  detached: boolean;
   /** Corrections to the author's labels; a label not named here stands as the author gave it. */
   labels: LabelFixes;
   note: string;
@@ -118,7 +124,7 @@ type Event =
   | { event: "group"; at: string; by: string; id: string; kind: string; authorId: string; sessions: string[]; note: string }
   | { event: "ungroup"; at: string; by: string; id: string };
 
-const emptyItem = (): ItemDecision => ({ status: "", reason: "", tags: [], labels: {}, note: "", at: "", by: "", sawReviews: false });
+const emptyItem = (): ItemDecision => ({ status: "", reason: "", tags: [], detached: false, labels: {}, note: "", at: "", by: "", sawReviews: false });
 const emptyPerson = (): PersonDecision => ({ test: "", note: "", at: "", by: "" });
 
 const reasonIds = new Set<string>(REMOVE_REASONS.map((r) => r.id));
@@ -203,6 +209,10 @@ export class Decisions {
       if (!Array.isArray(set.tags) || set.tags.some((t) => !tags.has(String(t)))) return "Unknown tag.";
       clean.tags = [...new Set(set.tags.map(String))].sort();
     }
+    if ("detached" in set) {
+      if (typeof set.detached !== "boolean" || target === "review") return "Unknown change.";
+      clean.detached = set.detached;
+    }
     if ("labels" in set) {
       const given = set.labels && typeof set.labels === "object" ? (set.labels as Record<string, unknown>) : null;
       if (!given) return "The corrected labels could not be read.";
@@ -280,7 +290,7 @@ export class Decisions {
     for (const [id, p] of this.state.people) {
       if (!p.test && !p.note) continue;
       const d = describe("account", id);
-      rows.push(["account", id, d.pid, d.what, d.when, p.test === "yes" ? "remove" : p.test === "no" ? "keep" : "", p.test === "yes" ? "test_account" : "", "", "", p.note, false, p.by, p.at]);
+      rows.push(["account", id, d.pid, d.what, d.when, p.test === "yes" ? "remove" : p.test === "no" ? "keep" : "", p.test === "yes" ? "test_account" : "", "", "", "", p.note, false, p.by, p.at]);
     }
     for (const [key, item] of this.state.items) {
       const cut = key.indexOf(":");
@@ -289,14 +299,15 @@ export class Decisions {
       const fixes = Object.entries(item.labels ?? {})
         .map(([k, v]) => `${k}=${Array.isArray(v) ? v.join("+") : v}`)
         .join("; ");
-      if (!item.status && item.tags.length === 0 && !item.note && !fixes) continue;
+      if (!item.status && item.tags.length === 0 && !item.note && !fixes && !item.detached) continue;
       const d = describe(target, id);
-      rows.push([target, id, d.pid, d.what, d.when, item.status, item.reason, item.tags.join(" "), fixes, item.note, item.sawReviews, item.by, item.at]);
+      const out = item.detached ? (target === "folder" ? "folder undone" : "taken out of its folder") : "";
+      rows.push([target, id, d.pid, d.what, d.when, item.status, item.reason, item.tags.join(" "), fixes, out, item.note, item.sawReviews, item.by, item.at]);
     }
     this.replace(
       `decisions-${this.who}.csv`,
       csv(
-        ["record", "id", "person", "what", "started (Boston)", "decision", "reason", "tags", "corrected labels", "note", "reviews were shown", "decided by", "decided at"],
+        ["record", "id", "person", "what", "started (Boston)", "decision", "reason", "tags", "corrected labels", "folder change", "note", "reviews were shown", "decided by", "decided at"],
         rows,
       ),
     );

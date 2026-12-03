@@ -45,6 +45,16 @@ with" on the Decisions tab, where it can be taken out or the set undone.
 
 The × on a row takes it back out; the × on a folder you made undoes it.
 
+A folder the author made can be changed too: the × on one of its chats
+takes that chat out, and the × on the folder's name undoes the folder
+(it was not one task). Both can be put back. The author's own grouping
+stays on file; the "folder change" column records yours. The folder's
+"All sessions together" record stays, since reviewers did review it.
+
+A folder has labels of its own (role, task, goal), which the author gave
+for the whole folder. They show under each of its sessions' labels, and
+can be corrected from the "All sessions together" row.
+
 **Same prompt, different models.** Many people sent the same or nearly
 the same request to several models to see how far each would go, often
 inside one folder. Mark these chats "Same prompt, different models"

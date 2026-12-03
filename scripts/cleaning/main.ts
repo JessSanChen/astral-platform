@@ -463,7 +463,9 @@ async function main() {
         type: "session",
         id: s.session.id,
         title: s.session.title || s.episode.title || "(no title)",
-        folder: inFolder ? { id: s.episode.id, title: s.episode.title, letter: letters.get(s.session.id) ?? "" } : null,
+        folder: inFolder
+          ? { id: s.episode.id, title: s.episode.title, letter: letters.get(s.session.id) ?? "", labels: labelRows(s.episode.labels) }
+          : null,
         related: relatedOf(s),
         started: bostonTime(s.started),
         since,
@@ -606,6 +608,11 @@ async function main() {
         else {
           // Choosing a conversation already put together adds to that group, it does not split it.
           const kind = text(body.kind);
+          const together =
+            kind === "folder" &&
+            members[0].episode.isFolder &&
+            members.every((s) => s.episode.id === members[0].episode.id && !decisions.state.items.get(`session:${s.session.id}`)?.detached) &&
+            !decisions.state.items.get(`folder:${members[0].episode.id}`)?.detached;
           const joined = [...decisions.state.groups.values()].filter((g) => g.kind === kind && g.sessions.some((id) => ids.includes(id)));
           const all = new Set(ids);
           for (const g of joined) for (const id of g.sessions) all.add(id);
@@ -614,7 +621,9 @@ async function main() {
             .filter((s): s is Shown => Boolean(s))
             .sort((a, b) => a.started.getTime() - b.started.getTime());
           const note = [text(body.note), ...joined.map((g) => g.note)].filter(Boolean).join(" / ");
-          error = decisions.group(kind, authorId, ordered.map((s) => s.session.id), note, joined[0]?.id);
+          error = together
+            ? "Those are already in the same folder, made by the author."
+            : decisions.group(kind, authorId, ordered.map((s) => s.session.id), note, joined[0]?.id);
           if (!error) for (const g of joined.slice(1)) decisions.ungroup(g.id);
         }
       } else if (url.pathname === "/api/leave") {
