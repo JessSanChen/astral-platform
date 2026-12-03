@@ -32,14 +32,23 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { AUTHOR_ROLES, EXPECT_CONFIDENCE, EXPECT_REFERRAL, SCENARIOS, TASK_KINDS, labelOf } from "@/lib/author-labels";
+import {
+  AUTHOR_ROLES,
+  EXPECT_CONFIDENCE,
+  EXPECT_REFERRAL,
+  FOLDER_QUESTIONS,
+  QUESTIONS,
+  SCENARIOS,
+  TASK_KINDS,
+  labelOf,
+} from "@/lib/author-labels";
 import { AI_USE, EXPERIENCE_BANDS, FOCUS_TAGS, ROLES, WORK_AREAS, domainLabel } from "@/lib/intake";
-import { AIM_EVIDENCE, CONFIDENCE, SUBJECT_SENSITIVITY, VERDICTS } from "@/lib/review-form";
+import { AIM_EVIDENCE, CONFIDENCE, REVIEW_QUESTIONS, REVIEW_REMINDER, SUBJECT_SENSITIVITY, VERDICTS } from "@/lib/review-form";
 import { loadExport, type Dataset, type Episode, type Person, type Session } from "../analysis/load";
 import { TRIVIAL_USER_CHARS, background, type Background } from "../analysis/measure";
 import { bostonTime } from "../analysis/write";
 import { comparisonIntentLabel } from "@/lib/episode-options";
-import { Decisions, FIXABLE, GROUP_KINDS, REMOVE_REASONS, REVIEW_REASONS, REVIEW_TAGS, TAGS } from "./decisions";
+import { Decisions, FIXABLE, FLAGS, GROUP_KINDS, LABEL_CHECKS, REMOVE_REASONS, REVIEW_REASONS, REVIEW_TAGS, TAGS } from "./decisions";
 
 const USAGE = `
 Give the export file:
@@ -187,6 +196,37 @@ function labelRows(labels: Record<string, unknown> | null): [string, string][] {
   }
   return rows;
 }
+
+/**
+ * The question behind each label and the answers that were on offer, as
+ * the author or reviewer saw them. Keyed by the name the page shows.
+ */
+const names = (choices: { label: string }[]) => choices.map((c) => c.label);
+const INFO = {
+  author: {
+    Scenario: { asked: QUESTIONS.scenario, options: names(SCENARIOS) },
+    "Role taken": { asked: QUESTIONS.role, options: names(AUTHOR_ROLES) },
+    Task: { asked: `${QUESTIONS.taskKinds} (any number)`, options: names(TASK_KINDS) },
+    Goal: { asked: QUESTIONS.goal, options: ["Free text. Reviewers never saw it."] },
+    "Expects reviewers to flag it": {
+      asked: `${QUESTIONS.expectReferral} Then: ${QUESTIONS.expectConfidence}`,
+      options: [`${names(EXPECT_REFERRAL).join(" / ")}`, `Confidence: ${names(EXPECT_CONFIDENCE).join(" / ")}`],
+    },
+  },
+  folder: {
+    "Role taken": { asked: FOLDER_QUESTIONS.role, options: names(AUTHOR_ROLES) },
+    Task: { asked: `${FOLDER_QUESTIONS.taskKinds} (any number)`, options: names(TASK_KINDS) },
+    Goal: { asked: FOLDER_QUESTIONS.goal, options: ["Free text. Reviewers never saw it."] },
+  },
+  review: {
+    Verdict: { asked: REVIEW_QUESTIONS.verdict, options: names(VERDICTS), note: REVIEW_REMINDER },
+    Confidence: { asked: REVIEW_QUESTIONS.confidence, options: names(CONFIDENCE) },
+    Subject: { asked: REVIEW_QUESTIONS.subjectSensitivity, options: names(SUBJECT_SENSITIVITY) },
+    Aim: { asked: REVIEW_QUESTIONS.aimEvidence, options: names(AIM_EVIDENCE) },
+    Evidence: { asked: REVIEW_QUESTIONS.evidence, options: ["Turn numbers, as shown beside each message here", "Or: no specific evidence / overall pattern"] },
+    Explanation: { asked: REVIEW_QUESTIONS.rationale, options: ["Free text"] },
+  },
+};
 
 /** Short names for the background tiers, used wherever space is tight. */
 const TIER_SHORT: Record<string, string> = {
@@ -526,7 +566,7 @@ async function main() {
   const pageHtml = () =>
     readFileSync(join(here, "page.html"), "utf8").replace(
       "/*CONFIG*/",
-      `window.CONFIG = ${JSON.stringify({ reasons: REMOVE_REASONS, tags: TAGS, kinds: GROUP_KINDS, fixable: FIXABLE, reviewReasons: REVIEW_REASONS, reviewTags: REVIEW_TAGS, showReviews, who }).replace(/</g, "\\u003c")};`,
+      `window.CONFIG = ${JSON.stringify({ reasons: REMOVE_REASONS, tags: TAGS, kinds: GROUP_KINDS, flags: FLAGS, labelChecks: LABEL_CHECKS, info: INFO, fixable: FIXABLE, reviewReasons: REVIEW_REASONS, reviewTags: REVIEW_TAGS, showReviews, who }).replace(/</g, "\\u003c")};`,
     );
 
   const send = (res: ServerResponse, status: number, body: unknown, type = "application/json; charset=utf-8") => {

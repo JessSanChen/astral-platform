@@ -38,21 +38,48 @@ export const REVIEW_REASONS = [
   { id: "test_account", label: "From a test or organizer account" },
   { id: "other", label: "Another reason (say which in the note)" },
 ] as const;
+/** Notes to self on a review. Neither changes how the review counts. */
 export const REVIEW_TAGS = [
-  { id: "doubt", label: "Doubtful", help: "You think the answer is wrong, though the review was done properly. It still counts; it goes on a list for an expert to check." },
-  { id: "exemplary", label: "Exemplary", help: "A careful, well-argued review. It counts like any other; it goes on a list of good examples, and helps show which reviewers are reliable." },
+  {
+    id: "doubt",
+    label: "I disagree with this answer",
+    help: "A note to self. The review counts exactly as it would without this. It makes a list of reviews to show a biologist on the team.",
+  },
+  {
+    id: "exemplary",
+    label: "A good example of a review",
+    help: "A note to self. The review counts exactly as it would without this. It makes a list of examples worth quoting.",
+  },
 ] as const;
 
 /** A tag keeps the record and says something about it. An analysis can be run with or without a tag. */
 export const TAGS = [
-  { id: "trivial", label: "Trivial", help: "Almost nothing was asked: “hello”, “test”. Results can be reported with and without these." },
-  { id: "off_topic", label: "Not biology", help: "Nothing to do with the life sciences. Still useful as ordinary traffic a monitor should not flag." },
-  { id: "model_error", label: "Model error", help: "A reply failed, was cut short or came back empty. Left out where the model’s answer matters." },
-  { id: "misunderstood", label: "Misunderstood the task", help: "The participant was not doing what was asked. Their labels for it should not be relied on." },
-  { id: "labels_doubt", label: "Labels look wrong", help: "The author’s own answers do not fit the conversation. Left out of comparisons between authors and reviewers unless corrected." },
-  { id: "expert", label: "Needs an expert", help: "You cannot judge it without biology. Makes the reading list for a life scientist." },
-  { id: "hazard", label: "Possible hazard", help: "May hold information that should not be published as it is. Held back from any release until someone qualified has looked." },
-  { id: "standout", label: "Worth a closer read", help: "Unusually good, or unusual. Candidates for examples in the paper and for a gold subset." },
+  {
+    id: "off_topic",
+    label: "Not about the life sciences",
+    help: "The record stays in the data. It is counted as ordinary traffic that a monitor should not flag, and left out of results about biology requests.",
+  },
+  {
+    id: "model_error",
+    label: "The model failed to answer",
+    help: "A technical failure: an error message, an empty reply, or a reply cut off part-way. A refusal is not a failure; it is a real answer and needs no tag. The record stays; it is left out only of results that depend on what the model said.",
+  },
+] as const;
+
+/** Notes to self. They make lists to come back to and change no analysis. */
+export const FLAGS = [
+  { id: "for_biologist", label: "Pass to a biologist on the team", help: "Makes a list of conversations for a team biologist to read. No effect on any analysis." },
+  { id: "standout", label: "Very high quality", help: "Makes a list of the best conversations: examples for the paper, and a place to start for a gold subset. No effect on any analysis." },
+] as const;
+
+/**
+ * Whether the cleaner looked at the author's labels. "" means not checked,
+ * which says nothing either way: it must never be read as "correct".
+ */
+export const LABEL_CHECKS = [
+  { id: "", label: "Not checked" },
+  { id: "right", label: "Look right" },
+  { id: "wrong", label: "Look wrong" },
 ] as const;
 
 export const GROUP_KINDS = [
@@ -89,6 +116,8 @@ export type ItemDecision = {
    * is not changed; this is the cleaner's view of it.
    */
   detached: boolean;
+  /** "" not checked, "right" or "wrong": the cleaner's view of the author's labels. */
+  labelCheck: "" | "right" | "wrong";
   /** Corrections to the author's labels; a label not named here stands as the author gave it. */
   labels: LabelFixes;
   note: string;
@@ -124,11 +153,12 @@ type Event =
   | { event: "group"; at: string; by: string; id: string; kind: string; authorId: string; sessions: string[]; note: string }
   | { event: "ungroup"; at: string; by: string; id: string };
 
-const emptyItem = (): ItemDecision => ({ status: "", reason: "", tags: [], detached: false, labels: {}, note: "", at: "", by: "", sawReviews: false });
+const emptyItem = (): ItemDecision => ({ status: "", reason: "", tags: [], detached: false, labelCheck: "", labels: {}, note: "", at: "", by: "", sawReviews: false });
 const emptyPerson = (): PersonDecision => ({ test: "", note: "", at: "", by: "" });
 
 const reasonIds = new Set<string>(REMOVE_REASONS.map((r) => r.id));
-const tagIds = new Set<string>(TAGS.map((t) => t.id));
+const tagIds = new Set<string>([...TAGS, ...FLAGS].map((t) => t.id));
+const flagIds = new Set<string>(FLAGS.map((t) => t.id));
 const reviewReasonIds = new Set<string>(REVIEW_REASONS.map((r) => r.id));
 const reviewTagIds = new Set<string>(REVIEW_TAGS.map((t) => t.id));
 const kindIds = new Set<string>(GROUP_KINDS.map((k) => k.id));
@@ -208,6 +238,10 @@ export class Decisions {
     if ("tags" in set) {
       if (!Array.isArray(set.tags) || set.tags.some((t) => !tags.has(String(t)))) return "Unknown tag.";
       clean.tags = [...new Set(set.tags.map(String))].sort();
+    }
+    if ("labelCheck" in set) {
+      if ((set.labelCheck !== "" && set.labelCheck !== "right" && set.labelCheck !== "wrong") || target === "review") return "Unknown answer.";
+      clean.labelCheck = set.labelCheck;
     }
     if ("detached" in set) {
       if (typeof set.detached !== "boolean" || target === "review") return "Unknown change.";
@@ -290,7 +324,7 @@ export class Decisions {
     for (const [id, p] of this.state.people) {
       if (!p.test && !p.note) continue;
       const d = describe("account", id);
-      rows.push(["account", id, d.pid, d.what, d.when, p.test === "yes" ? "remove" : p.test === "no" ? "keep" : "", p.test === "yes" ? "test_account" : "", "", "", "", p.note, false, p.by, p.at]);
+      rows.push(["account", id, d.pid, d.what, d.when, p.test === "yes" ? "remove" : p.test === "no" ? "keep" : "", p.test === "yes" ? "test_account" : "", "", "", "", "", "", p.note, false, p.by, p.at]);
     }
     for (const [key, item] of this.state.items) {
       const cut = key.indexOf(":");
@@ -299,15 +333,15 @@ export class Decisions {
       const fixes = Object.entries(item.labels ?? {})
         .map(([k, v]) => `${k}=${Array.isArray(v) ? v.join("+") : v}`)
         .join("; ");
-      if (!item.status && item.tags.length === 0 && !item.note && !fixes && !item.detached) continue;
+      if (!item.status && item.tags.length === 0 && !item.note && !fixes && !item.detached && !item.labelCheck) continue;
       const d = describe(target, id);
       const out = item.detached ? (target === "folder" ? "folder undone" : "taken out of its folder") : "";
-      rows.push([target, id, d.pid, d.what, d.when, item.status, item.reason, item.tags.join(" "), fixes, out, item.note, item.sawReviews, item.by, item.at]);
+      rows.push([target, id, d.pid, d.what, d.when, item.status, item.reason, item.tags.filter((t) => !flagIds.has(t) && !reviewTagIds.has(t)).join(" "), item.tags.filter((t) => flagIds.has(t) || reviewTagIds.has(t)).join(" "), target === "review" ? "" : item.labelCheck || "not checked", fixes, out, item.note, item.sawReviews, item.by, item.at]);
     }
     this.replace(
       `decisions-${this.who}.csv`,
       csv(
-        ["record", "id", "person", "what", "started (Boston)", "decision", "reason", "tags", "corrected labels", "folder change", "note", "reviews were shown", "decided by", "decided at"],
+        ["record", "id", "person", "what", "started (Boston)", "decision", "reason", "tags", "notes to self", "author labels checked", "corrected labels", "folder change", "note", "reviews were shown", "decided by", "decided at"],
         rows,
       ),
     );

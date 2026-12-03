@@ -77,18 +77,31 @@ any pair the author linked on the day.
 
 **Right: three tabs.**
 
-- **Decisions.** Keep or Remove (remove is for test and organizer
-  accounts, unreadable records and withdrawals); tags, which keep the
-  record and describe it; the author's labels, with a place to correct
-  scenario, role and task (the author's answer is kept, yours is saved
-  beside it); what the chat belongs with; a note.
+- **Decisions.**
+  - *Keep or remove.* Remove is for test and organizer accounts,
+    unreadable records and withdrawals. Everything else is kept.
+  - *Tags that change the analysis* (two): "Not about the life
+    sciences" (kept as ordinary traffic a monitor should not flag) and
+    "The model failed to answer" (a technical failure, not a refusal;
+    left out only of results that depend on what the model said).
+  - *Notes to self* (change nothing): "Pass to a biologist on the
+    team" and "Very high quality". Each makes a list.
+  - *Author's labels*, with a three-way answer: not checked, look
+    right, look wrong. "Not checked" is the default and is recorded as
+    such; it is never read as "correct". "Look wrong" leaves the labels
+    out of author-against-reviewer comparisons unless you correct them
+    (scenario, role, task) in the same section. The author's answer is
+    kept; yours is saved beside it.
+  - *Belongs with*, and a note.
 - **Reviews.** Each review's answers, time taken, and the reviewer's
-  background. A review cannot be edited. It can be **set aside** for
-  how it was done (careless, misread, a test account), or marked
-  **Doubtful** when you think it is wrong: a doubtful review still
-  counts, and is a list for an expert to check. Setting reviews aside
-  because you disagree would make reviewers look more agreed than they
-  were.
+  background in a tinted box. A review cannot be edited. **Set aside**
+  is the only choice that changes the analysis: it leaves the review
+  out, and is for how it was done (careless, misread, a test account),
+  not for its answer. Two notes to self change nothing: "I disagree
+  with this answer" (a list to show a biologist) and "A good example of
+  a review".
+- The small "i" beside a label or an answer shows the question that was
+  asked and the choices that were offered.
 - **Author.** Their intake answers, how much they reviewed, whether
   the account is an organizer's, and "Is this a test account?". An
   organizer who also took part is answered "No, a participant".
@@ -106,7 +119,7 @@ Where the decisions go (`cleaning/`, kept out of git; back it up):
 | `groups-<name>.csv` | Chats put together afterwards: folders, versions, duplicates. |
 
 Stop with Ctrl-C and run the same command again to carry on. Keys: `j`
-`k` next and previous chat, `y` keep, `x` remove, `1`–`8` tags, `Enter`
+`k` next and previous chat, `y` keep, `x` remove, `Enter`
 next undecided, `n` `p` next and previous person.
 
 Other options: `--event-start 2026-11-15T09:00` flags accounts made
